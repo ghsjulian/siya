@@ -1,38 +1,98 @@
-import React from "react";
+import React, { useEffect } from "react";
 import Avatar from "./components/Avatar";
 import "./styles/app-ui.css";
 import useApp from "./hooks/useApp";
 import ChatRoom from "./components/ChatRoom";
 import useRecording from "./hooks/useRecording";
+import { useEmotion, type ExpressionName } from "./emotions";
 
 const App: React.FC = () => {
-  const { isChat, toggleChat, emotion, setModelStatus } = useApp();
+  const { isChat, toggleChat, setModelStatus } = useApp();
+  // express("name", "optional sentence", { audioUrl, keep }) - see src/emotions
+  const { expression, express, stop, isMuted, toggleMute, getMouth } =
+    useEmotion();
   const { startSpeaking, stopSpeaking, isSpeaking, isRecording } =
     useRecording();
 
+  // Say "Namastei" once when the app opens
+  useEffect(() => {
+    const timer = window.setTimeout(() => express("namaste"), 1500);
+    // Browsers block sound before the first click, so greet again then
+    const activated = () => navigator.userActivation?.hasBeenActive;
+    const greet = (e: PointerEvent) => {
+      if (!(e.target as Element).closest("button")) express("namaste");
+    };
+    if (!activated()) {
+      window.addEventListener("pointerdown", greet, { once: true });
+    }
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pointerdown", greet);
+    };
+  }, [express]);
+
+  // For testing: open the browser console and type  express("dance")
+  useEffect(() => {
+    if (import.meta.env.DEV) {
+      Object.assign(window, {
+        express: (name: ExpressionName, sentence?: string) =>
+          express(name, sentence),
+      });
+    }
+  }, [express]);
+
+  // ---------- SOCKET: receive (server -> app) ----------
+  // Server URL: ws://localhost:3000/ws/assistant
+  // Uncomment when your socket `ws` is ready:
+  //
+  // ws.onmessage = (event) => {
+  //   const { type, data } = JSON.parse(event.data);
+  //   if (type === "assistant:thinking") express("thinking", "", { keep: true });
+  //   if (type === "assistant:response") answer = data.answer; // keep the text
+  //   if (type === "assistant:audio") {
+  //     // Siya speaks with the server voice, lips follow the text
+  //     express("talking", answer, {
+  //       audioUrl: `http://localhost:3000${data.audioUrl}`,
+  //     });
+  //   }
+  //   if (type === "assistant:error") express("confused");
+  // };
+
+  // Start / stop recording
   const handleClick = async () => {
     if (!isRecording) {
-      await startSpeaking();
+      stop(); // Siya stops talking while you talk
+      if (await startSpeaking()) express("listening", "", { keep: true });
       return;
     }
 
     const data = await stopSpeaking();
     if (!data) return;
+    express("thinking", "");
 
     console.log("Audio Data - ", data);
-    //const { blob, ...meta } = data;
-    //ws.send(JSON.stringify({ type: "speech", ...meta })); // info
-    //ws.send(blob); // audio
+
+    // ---------- SOCKET: send (app -> server) ----------
+    // 1) Text works with the server now:
+    //    ws.send(JSON.stringify({ type: "assistant:message", message: text }));
+    //
+    // 2) Voice (data.blob). The server does NOT accept audio yet: it only
+    //    reads JSON text and limits a message to 10 KB. After you add audio
+    //    support there, send it like this:
+    //    const { blob, ...meta } = data;
+    //    ws.send(JSON.stringify({ type: "speech", ...meta })); // info
+    //    ws.send(blob); // audio
   };
 
   return (
     <main className="app">
       <section className={`avatar-card ${isChat && "active"}`}>
         <Avatar
-          emotion={emotion}
+          expression={expression}
           isListening={isRecording}
           onModelStatus={setModelStatus}
           smileIntensity={0.5}
+          getMouth={getMouth}
           enableLipSync
           enableBlinking
           enableEyeGaze
@@ -40,7 +100,6 @@ const App: React.FC = () => {
         <div className="controls">
           <button
             onClick={handleClick}
-            disabled={isRecording}
             title="Start talking with siya"
             type="button"
             className={`mic-btn ${isRecording && "active"}`}
@@ -69,7 +128,13 @@ const App: React.FC = () => {
             </svg>
             <span>{isSpeaking ? "Speaking" : "Speak"}</span>
           </button>
-          <button onClick={stopSpeaking} type="button" className={`mic-btn`}>
+          <button
+            onClick={toggleMute}
+            title={isMuted ? "Unmute siya" : "Mute siya"}
+            aria-pressed={isMuted}
+            type="button"
+            className={`mic-btn ${isMuted ? "active" : ""}`}
+          >
             <svg
               xmlns="http://www.w3.org/2000/svg"
               width="24"

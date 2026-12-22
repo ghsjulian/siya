@@ -39,5 +39,7 @@
     "noUncheckedSideEffectImports": true,
     "moduleDetection": "force",
     "skipLibCheck": true
-  }
+  },
+  // old unused file, it imports modules that no longer exist
+  "exclude": ["src/ws/chat-socket.ts", "node_modules", "dist"]
 }

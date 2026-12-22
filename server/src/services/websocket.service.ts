@@ -40,7 +40,9 @@ const MAX_PAYLOAD = 10 * 1024;
 
 const allowedOrigins = new Set([
     "http://localhost:5173",
-    "http://127.0.0.1:5173"
+    "http://127.0.0.1:5173",
+    "http://localhost:5000", // vite port (app/vite.config.ts)
+    "http://127.0.0.1:5000"
 ]);
 
 

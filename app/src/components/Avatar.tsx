@@ -3,10 +3,12 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRM, VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import type { VRMHumanBoneName } from "@pixiv/three-vrm";
-import type { Emotion } from "../types/types";
+import { EXPRESSIONS, type ExpressionName } from "../emotions/expressions";
+import { createRig } from "../emotions/rig";
+import type { Face, MouthShape } from "../emotions/types";
 
 export interface AvatarProps {
-  emotion: Emotion;
+  expression: ExpressionName;
   isListening?: boolean;
   modelUrl?: string;
   onModelStatus?: (label: string) => void;
@@ -14,8 +16,8 @@ export interface AvatarProps {
   enableLipSync?: boolean;
   enableBlinking?: boolean;
   enableEyeGaze?: boolean;
-  /** Optional: return the current voice volume (0..1) to move the mouth. */
-  getAudioLevel?: () => number;
+  /** Mouth shape of the sentence being spoken right now. */
+  getMouth?: () => MouthShape | null;
 }
 
 const DEFAULT_VRM_URL = "/models/avatar.vrm";
@@ -36,8 +38,6 @@ const FACE = [
   "ee",
   "oh",
 ] as const;
-type Face = Partial<Record<(typeof FACE)[number], number>>;
-
 type Gesture = "nod" | "shake" | "tilt";
 
 const GESTURE_SECONDS: Record<Gesture, number> = {
@@ -62,7 +62,7 @@ const pick = <T,>(list: readonly T[]) =>
 const damp = THREE.MathUtils.damp; // frame-rate independent smoothing
 
 const Avatar: React.FC<AvatarProps> = ({
-  emotion,
+  expression,
   isListening = false,
   modelUrl = DEFAULT_VRM_URL,
   onModelStatus,
@@ -70,19 +70,19 @@ const Avatar: React.FC<AvatarProps> = ({
   enableLipSync = true,
   enableBlinking = true,
   enableEyeGaze = true,
-  getAudioLevel,
+  getMouth,
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
 
   // Latest props for the animation loop, without reloading the model.
   const current = {
-    emotion,
+    expression,
     isListening,
     smileIntensity,
     enableLipSync,
     enableBlinking,
     enableEyeGaze,
-    getAudioLevel,
+    getMouth,
     onModelStatus,
   };
   const propsRef = useRef(current);
@@ -96,6 +96,8 @@ const Avatar: React.FC<AvatarProps> = ({
     let rafId = 0;
     let vrm: VRM | null = null;
     let flip = 1; // VRM 0.x models have mirrored X/Z bone axes
+    let rig: ReturnType<typeof createRig> | null = null;
+    let wind = 0;
 
     // ---------- Scene and low-power renderer ----------
     const scene = new THREE.Scene();
@@ -153,21 +155,20 @@ const Avatar: React.FC<AvatarProps> = ({
         VRMUtils.rotateVRM0?.(vrm);
         flip = vrm.meta.metaVersion === "0" ? -1 : 1;
 
-        const lowerL = bone("leftLowerArm");
-        const lowerR = bone("rightLowerArm");
-        if (lowerL) lowerL.rotation.y = 0.2;
-        if (lowerR) lowerR.rotation.y = -0.2;
-
         if (vrm.lookAt) vrm.lookAt.target = lookTarget;
 
         scene.add(vrm.scene);
         vrm.scene.updateMatrixWorld(true);
+        rig = createRig(vrm);
+        const start = EXPRESSIONS[propsRef.current.expression];
+        rig.pose(start.left, start.right, 0, 1);
 
         const headPos = new THREE.Vector3(0, 1.45, 0);
         bone("head")?.getWorldPosition(headPos);
 
-        camera.position.set(headPos.x, headPos.y + 0.02, headPos.z + 1.35);
-        camera.lookAt(headPos.x, headPos.y - 0.03, headPos.z);
+        // a bit further back, so the hands fit in the picture
+        camera.position.set(headPos.x, headPos.y - 0.08, headPos.z + 1.95);
+        camera.lookAt(headPos.x, headPos.y - 0.16, headPos.z);
         lookTarget.position.copy(camera.position);
 
         propsRef.current.onModelStatus?.("VRM READY");
@@ -211,25 +212,12 @@ const Avatar: React.FC<AvatarProps> = ({
     // face
     let micro: Face = {};
     let nextMicro = 3;
-    let mouth = 0;
     const faceValues = new Map<string, number>();
 
     const startGesture = (g: Gesture) => {
       gesture = g;
       gestureT = 0;
       gestureSide = Math.random() < 0.5 ? -1 : 1;
-    };
-
-    const moodFace = (mood: string, smile: number): Face => {
-      const faces: Record<string, Face> = {
-        happy: { happy: smile * 0.95, relaxed: 0.15 },
-        smiling: { happy: smile },
-        sad: { sad: 0.7, relaxed: 0.1 },
-        angry: { angry: 0.7, ih: 0.12 },
-        surprised: { surprised: 0.7, oh: 0.3 },
-        thinking: { relaxed: 0.3, ou: 0.2, surprised: 0.1 },
-      };
-      return faces[mood] ?? {};
     };
 
     // ---------- Animation loop ----------
@@ -255,21 +243,15 @@ const Avatar: React.FC<AvatarProps> = ({
       }
 
       const p = propsRef.current;
-      const mood = String(p.emotion);
+      const mood = p.expression;
+      const look = EXPRESSIONS[mood];
       const listening = p.isListening;
-      const neutral = ![
-        "happy",
-        "smiling",
-        "sad",
-        "angry",
-        "surprised",
-        "thinking",
-      ].includes(mood);
+      const neutral = mood === "namaste";
 
       // React with a movement when the emotion changes.
       if (mood !== lastMood) {
-        if (mood === "happy" || mood === "smiling") startGesture("nod");
-        else if (mood === "angry" || mood === "sad") startGesture("shake");
+        if (mood === "smiling" || mood === "namaste") startGesture("nod");
+        else if (mood === "angry") startGesture("shake");
         else if (mood === "thinking") startGesture("tilt");
         lastMood = mood;
         nextGaze = 0;
@@ -326,19 +308,15 @@ const Avatar: React.FC<AvatarProps> = ({
 
       const follow = lookingAway ? 0.6 : 0.25;
       const targetYaw =
-        Math.atan(gx / 1.35) * follow + Math.sin(time * 0.53) * 0.025;
+        Math.atan(gx / 1.35) * follow +
+        (look.head?.yaw ?? 0) +
+        Math.sin(time * 0.53) * 0.025;
       const targetPitch =
         -Math.atan(gy / 1.35) * follow +
-        (mood === "sad"
-          ? 0.14
-          : mood === "angry"
-            ? 0.07
-            : mood === "surprised"
-              ? -0.06
-              : 0) +
+        (look.head?.pitch ?? 0) +
         Math.sin(time * 0.79) * 0.012;
       const targetRoll =
-        (mood === "thinking" ? 0.09 : listening ? 0.07 : poseRoll) +
+        (look.head?.roll ?? poseRoll) +
         Math.sin(time * 0.41) * 0.012;
 
       yaw = damp(yaw, targetYaw, 3.5, dt);
@@ -349,8 +327,7 @@ const Avatar: React.FC<AvatarProps> = ({
       nextGesture -= dt;
       if (nextGesture <= 0 && !gesture) {
         if (listening) startGesture("nod");
-        else if (neutral)
-          startGesture(pick(["nod", "tilt", "tilt", "shake"] as const));
+        else if (neutral) startGesture(pick(["nod", "tilt"] as const));
         nextGesture = listening ? rand(2.5, 5) : rand(6, 12);
       }
 
@@ -385,24 +362,40 @@ const Avatar: React.FC<AvatarProps> = ({
         (roll + gRoll) * 0.35 * flip,
       );
 
-      // ----- Breathing and body sway -----
+      // ----- Breathing, body movement, arms and hair -----
+      const motion = look.motion ?? "none";
       const breath = Math.sin(time * 1.5);
       const sway = Math.sin(time * 0.45);
+      const swing =
+        motion === "dance" ? Math.sin(time * 5) * 0.14
+        : motion === "sway" ? Math.sin(time * 2) * 0.06
+        : motion === "shake" ? Math.sin(time * 14) * 0.02
+        : 0;
+      const hop =
+        motion === "bounce" ? Math.abs(Math.sin(time * 7)) * 0.035
+        : motion === "dance" ? Math.abs(Math.sin(time * 5)) * 0.02
+        : motion === "shiver" ? Math.sin(time * 22) * 0.004
+        : 0;
+      vrm.scene.position.y = damp(vrm.scene.position.y, hop, 20, dt);
+      if (motion === "nod") head?.rotateX(Math.sin(time * 5) * 0.035 * flip);
+
       bone("spine")?.rotation.set(
         breath * 0.008 * flip,
         yaw * 0.12,
-        sway * 0.012 * flip,
+        (sway * 0.012 + swing) * flip,
       );
-      bone("chest")?.rotation.set(breath * 0.014 * flip, 0, 0);
-      const armL = bone("leftUpperArm");
-      const armR = bone("rightUpperArm");
-      if (armL)
-        armL.rotation.z = (-1.18 - breath * 0.015 + sway * 0.012) * flip;
-      if (armR) armR.rotation.z = (1.18 + breath * 0.015 + sway * 0.012) * flip;
+      bone("chest")?.rotation.set(breath * 0.014 * flip, 0, -swing * 0.4 * flip);
+
+      rig?.pose(look.left, look.right, time, 1 - Math.exp(-9 * dt));
+      // moving hair needs a little wind even when calm
+      wind = damp(wind, look.wind ?? 0.05, 3, dt);
+      rig?.wind(wind, time);
 
       // ----- Blinking (sometimes a double blink) and winks -----
       let blink = 0;
       if (p.enableBlinking) {
+        // the "blinking" expression blinks again and again
+        if (mood === "blinking") nextBlink = Math.min(nextBlink, 0.25);
         nextBlink -= dt;
         if (blinkT < 0 && nextBlink <= 0) blinkT = 0;
         if (blinkT >= 0) {
@@ -430,39 +423,30 @@ const Avatar: React.FC<AvatarProps> = ({
         const showing = Object.keys(micro).length > 0;
         micro = showing ? {} : pick(MICRO_FACES);
         nextMicro = showing ? rand(2, 5) : rand(1.2, 3);
-        if (!showing && neutral && !listening && Math.random() < 0.08) {
+        if (!showing && neutral && !listening && Math.random() < 0.04) {
           winkT = 0;
           micro = { happy: 0.35 };
         }
       }
 
-      // ----- Mouth (only moves when there is real audio) -----
-      const level = p.enableLipSync
-        ? THREE.MathUtils.clamp((p.getAudioLevel?.() ?? 0) * 2.2, 0, 1)
-        : 0;
-      mouth = damp(mouth, level, 22, dt);
-
-      const face: Face = neutral
-        ? { ...micro }
-        : moodFace(mood, p.smileIntensity);
-      if (listening && neutral) face.happy = Math.max(face.happy ?? 0, 0.2);
-
-      const vowel = (Math.sin(time * 9) + 1) / 2; // vary the mouth shape
-      const speech: Face = {
-        aa: mouth * (0.5 + 0.4 * vowel),
-        oh: mouth * 0.35 * (1 - vowel),
-        ih: mouth * 0.2 * vowel,
-      };
+      // ----- Face and mouth -----
+      const shape = p.enableLipSync ? (p.getMouth?.() ?? null) : null;
+      const strength = p.smileIntensity * 0.4 + 0.6;
+      const face: Face = { ...(neutral ? micro : {}), ...look.face };
+      if (face.happy) face.happy *= shape ? strength * 0.6 : strength;
+      const speech: Face = shape ? { [shape]: 0.85 } : {};
+      if (look.eyes === "closed") blink = 1;
+      if (look.eyes === "wink") wink = 1;
 
       const manager = vrm.expressionManager;
       if (manager) {
         for (const name of FACE) {
           const target = Math.min(1, (face[name] ?? 0) + (speech[name] ?? 0));
-          const isMouth = name === "aa" || name === "oh" || name === "ih";
+          const isMouth = ["aa", "ih", "ou", "ee", "oh"].includes(name);
           const value = damp(
             faceValues.get(name) ?? 0,
             target,
-            isMouth ? 20 : 5,
+            isMouth ? 28 : 6,
             dt,
           );
           faceValues.set(name, value);

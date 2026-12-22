@@ -7,6 +7,73 @@ const ChatRoom: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     <>
       <Header title="Chating With Siya" onClose={onClose} />
       <div className="chat-room">
+        <div className="chat-section">
+          <div className="chat-bubble chat-bubble--left">
+            <p className="chat-text">
+              Hey! API integration ta ki complete hoyeche?
+            </p>
+            <span className="chat-time">10:06 PM</span>
+          </div>
+
+          <div className="chat-bubble chat-bubble--right">
+            <p className="chat-text">
+              Hae, socket events test korchi. Almost done!
+            </p>
+            <span className="chat-time">10:07 PM</span>
+          </div>
+          <div className="chat-bubble chat-bubble--left">
+            <p className="chat-text">
+              Hey! API integration ta ki complete hoyeche?
+            </p>
+            <span className="chat-time">10:06 PM</span>
+          </div>
+
+          <div className="chat-bubble chat-bubble--right">
+            <p className="chat-text">
+              Hae, socket events test korchi. Almost done!
+            </p>
+            <span className="chat-time">10:07 PM</span>
+          </div>
+          <div className="chat-bubble chat-bubble--left">
+            <p className="chat-text">
+              Hey! API integration ta ki complete hoyeche?
+            </p>
+            <span className="chat-time">10:06 PM</span>
+          </div>
+
+          <div className="chat-bubble chat-bubble--right">
+            <p className="chat-text">
+              Hae, socket events test korchi. Almost done!
+            </p>
+            <span className="chat-time">10:07 PM</span>
+          </div>
+          <div className="chat-bubble chat-bubble--left">
+            <p className="chat-text">
+              Hey! API integration ta ki complete hoyeche?
+            </p>
+            <span className="chat-time">10:06 PM</span>
+          </div>
+
+          <div className="chat-bubble chat-bubble--right">
+            <p className="chat-text">
+              Hae, socket events test korchi. Almost done!
+            </p>
+            <span className="chat-time">10:07 PM</span>
+          </div>
+          <div className="chat-bubble chat-bubble--left">
+            <p className="chat-text">
+              Hey! API integration ta ki complete hoyeche?
+            </p>
+            <span className="chat-time">10:06 PM</span>
+          </div>
+
+          <div className="chat-bubble chat-bubble--right">
+            <p className="chat-text">
+              Hae, socket events test korchi. Almost done!
+            </p>
+            <span className="chat-time">10:07 PM</span>
+          </div>
+        </div>
         <div className="chat-input">
           <button>
             <svg

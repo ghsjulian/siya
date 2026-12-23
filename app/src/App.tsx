@@ -17,6 +17,8 @@ import Loader from "./components/Loader";
 import { useEmotion } from "./emotions";
 // Avatar load status রাখি।
 import useApp from "./hooks/useApp";
+// Screenshot-based desktop task চালানোর hook import করি।
+import useVisualAutomation from "./desktop/useVisualAutomation";
 
 // Server-এর WebSocket address environment file থেকে নিই।
 const SOCKET_URL = import.meta.env.VITE_WS_URL || "ws://localhost:3000/ws";
@@ -50,6 +52,8 @@ const App: React.FC = () => {
   const [language, setLanguage] = useState<"en" | "bn" | "hi">("en");
   // User manually microphone বন্ধ করেছে কি না রাখি।
   const [manualMicOff, setManualMicOff] = useState(false);
+  // Desktop automation-এর task state নিই।
+  const computer = useVisualAutomation();
 
   // App চালু হলে hook একবার WebSocket connect করবে।
   const socket = useSocket({
@@ -206,6 +210,13 @@ const App: React.FC = () => {
         <section className="right-section active">
           <ChatRoom
             onClose={toggleChat}
+            computerStatus={computer.status}
+            isComputerRunning={computer.isRunning}
+            onStopComputer={computer.stopTask}
+            onComputerTask={(task) => {
+              addMessage("me", "Computer task: " + task);
+              void computer.runTask(task);
+            }}
             messages={messages}
             isThinking={isThinking}
             onSend={(text) => {

@@ -19,12 +19,18 @@ interface Props {
   messages: ChatMessage[];
   isThinking: boolean;
   onSend: (text: string) => void;
+  onComputerTask?: (text: string) => void;
+  computerStatus?: string;
+  isComputerRunning?: boolean;
+  onStopComputer?: () => void;
 }
 
 // Chat panel component।
-const ChatRoom: React.FC<Props> = ({ onClose, messages, isThinking, onSend }) => {
+const ChatRoom: React.FC<Props> = ({ onClose, messages, isThinking, onSend, onComputerTask, computerStatus, isComputerRunning, onStopComputer }) => {
   // Text input-er value রাখি।
   const [text, setText] = useState("");
+  // Normal chat নাকি desktop task পাঠাব তা নির্বাচন করি।
+  const [computerMode, setComputerMode] = useState(false);
   // Chat-er bottom element reference রাখি।
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -37,7 +43,8 @@ const ChatRoom: React.FC<Props> = ({ onClose, messages, isThinking, onSend }) =>
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     if (!text.trim()) return;
-    onSend(text.trim());
+    if (computerMode && onComputerTask) onComputerTask(text.trim());
+    else onSend(text.trim());
     setText("");
   };
 
@@ -56,14 +63,20 @@ const ChatRoom: React.FC<Props> = ({ onClose, messages, isThinking, onSend }) =>
           {isThinking && <div className="chat-bubble chat-bubble--left"><p className="chat-text">Thinking...</p></div>}
           <div ref={endRef} />
         </div>
+        {computerStatus && <p className="chat-text" role="status">{computerStatus}</p>}
+        <div className="chat-input">
+          <button type="button" onClick={() => setComputerMode((old) => !old)} disabled={isComputerRunning} title="Toggle desktop task mode">{computerMode ? "Computer: ON" : "Computer task"}</button>
+          {isComputerRunning && <button type="button" onClick={onStopComputer}>Stop</button>}
+        </div>
         <form className="chat-input" onSubmit={handleSubmit}>
           <input
             type="text"
-            placeholder="Write a message..."
+            placeholder={computerMode ? "Tell Siya what to do on your screen..." : "Write a message..."}
             value={text}
+            disabled={isComputerRunning}
             onChange={(event) => setText(event.target.value)}
           />
-          <button type="submit" title="Send">Send</button>
+          <button type="submit" title="Send" disabled={isComputerRunning}>Send</button>
         </form>
       </div>
     </>

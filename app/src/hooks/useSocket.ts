@@ -57,8 +57,6 @@ const useSocket = (handlers: SocketHandlers = {}) => {
   const replyIdRef = useRef<number | null>(null); // cholti Siya bubble
   const ignoreRef = useRef(false); // thamanor por purono data baad
   const greetedRef = useRef(false); // greeting ekbar e
-  const idleReplyRef = useRef(false);
-  const idleTimeoutRef = useRef<number | null>(null);
 
   // chat e notun message
   const addMessage = useCallback((from: ChatMessage["from"], text: string) => {
@@ -191,14 +189,7 @@ const useSocket = (handlers: SocketHandlers = {}) => {
         }
         if (msg.type === "done") {
           endReply();
-          // The 10-second check-in must not turn the microphone off.
-          // Keep listening until the user explicitly turns the mic off.
-          if (idleReplyRef.current) idleReplyRef.current = false;
           checkIdle();
-        }
-        if (msg.type === "idle_suppressed") {
-          idleReplyRef.current = false;
-          endReply();
         }
         if (msg.type === "offline_done") {
           handlersRef.current.onOffline?.();
@@ -224,7 +215,6 @@ const useSocket = (handlers: SocketHandlers = {}) => {
     return () => { // page bondho hole shob porishkar
       closed = true;
       window.clearTimeout(retry);
-      if (idleTimeoutRef.current !== null) window.clearTimeout(idleTimeoutRef.current);
       window.removeEventListener("pointerdown", unlock);
       wsRef.current?.close();
       stopAudio();
@@ -235,9 +225,6 @@ const useSocket = (handlers: SocketHandlers = {}) => {
 
   /** Siya ke thamano */
   const bargeIn = useCallback(() => {
-    if (idleTimeoutRef.current !== null) window.clearTimeout(idleTimeoutRef.current);
-    idleTimeoutRef.current = null;
-    idleReplyRef.current = false;
     stopAudio();
     replyingRef.current = false;
     replyIdRef.current = null;
@@ -274,16 +261,6 @@ const useSocket = (handlers: SocketHandlers = {}) => {
       wsRef.current.send(JSON.stringify({ type: "language", language: next }));
     }
   }, [bargeIn]);
-
-  /** Siya gently checks in after a quiet period. */
-  const sendIdleNudge = useCallback(() => {
-    if (wsRef.current?.readyState !== WebSocket.OPEN || replyingRef.current) return false;
-    replyingRef.current = true;
-    idleReplyRef.current = true;
-    setThinking(true);
-    wsRef.current.send(JSON.stringify({ type: "idle" }));
-    return true;
-  }, []);
 
   /** lekha pathano */
   const sendText = (text: string) => {
@@ -327,7 +304,7 @@ const useSocket = (handlers: SocketHandlers = {}) => {
     return shapeAt(line.steps, (now - line.start) * 1000 * scale);
   }, []);
 
-  return { isConnected, isThinking, isMuted, messages, language, setLanguage, sendIdleNudge, sendText, sendVoice, isTalking, bargeIn, toggleMute, setMuted: setVoiceMuted, getMouth };
+  return { isConnected, isThinking, isMuted, messages, language, setLanguage, sendText, sendVoice, isTalking, bargeIn, toggleMute, setMuted: setVoiceMuted, getMouth };
 };
 
 export default useSocket;

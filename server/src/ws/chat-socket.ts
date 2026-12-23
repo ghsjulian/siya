@@ -276,7 +276,7 @@ Rules:
     });
 
     const raw = response.text?.trim() || "";
-    const json = raw.replace(/^\`\`\`(?:json)?\\s*/i, "").replace(/\\s*\`\`\`$/, "");
+    const json = raw.replace(/^\`\`\`(?:json)?\s*/i, "").replace(/\s*\`\`\`$/, "");
     const parsed = JSON.parse(json) as { explanation?: unknown; actions?: unknown };
     if (!Array.isArray(parsed.actions) || parsed.actions.length > 8) throw new Error("Gemini Vision returned an invalid action plan.");
 

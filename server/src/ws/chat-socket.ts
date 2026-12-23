@@ -144,6 +144,7 @@ const VOICE_RULE = (language: Language) => `This is Julian's voice message. Firs
 interface Memory {
     history: Content[]; // ager kothabarta
     clips: Part[]; // je voice er uttor ekhono deya hoy ni
+    quietMode: boolean; // suppress automatic check-ins after a quiet request
 }
 
 // ek call e Gemini theke reply, sathe sathe voice
@@ -210,6 +211,8 @@ const answer = async (ws: WebSocket, memory: Memory, input: string | Part, signa
                 return;
             }
             send(ws, { type: "user", text: heard }); // chat e apnar kotha
+            const quietRequest = /\b(stop talking|be quiet|don\x27t talk|do not talk)\b|চুপ থাকো|চুপ করো|আর কথা বলো না|चुप रहो|चुप करो|बात मत करो/i.test(heard);
+            memory.quietMode = quietRequest;
             stage = "tag";
         }
         if (stage === "tag") {
@@ -260,7 +263,7 @@ const createChatSocket = (server: http.Server) => {
     });
 
     wss.on("connection", (ws) => { // notun client
-        const memory: Memory = { history: [], clips: [] }; // ei client er kotha
+        const memory: Memory = { history: [], clips: [], quietMode: false }; // ei client er kotha
         let active: AbortController | null = null; // ekhon je reply cholche
         let language: Language = "en"; // default language
 
@@ -320,6 +323,7 @@ const createChatSocket = (server: http.Server) => {
                 return;
             }
             if (msg.type === "idle") {
+                if (memory.quietMode) return;
                 void run((signal) => answer(ws, memory, "idle check-in", signal, language, true));
                 return;
             }

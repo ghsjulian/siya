@@ -78,12 +78,9 @@ async function executeAction(action) {
   }
 
   if (action.type === "open_app") {
-    const result = spawnSync("gtk-launch", [action.app], { stdio: "ignore" });
-    if (result.status !== 0) {
-      const fallback = spawnSync(action.app, [], { stdio: "ignore", detached: true });
-      if (fallback.error) throw fallback.error;
-      fallback.unref?.();
-    }
+    const child = spawn(action.app, [], { detached: true, stdio: "ignore" });
+    child.once("error", () => {});
+    child.unref();
     return { ok: true };
   }
 
@@ -114,7 +111,7 @@ async function executeAction(action) {
 
   // Mouse wheel scroll করি।
   if (action.type === "scroll") {
-    await runYdotool(["click", action.direction === "down" ? "0x800001" : "0x800002"]);
+    await runYdotool(["click", action.direction === "down" ? "5" : "4"]);
   }
 
   return { ok: true };

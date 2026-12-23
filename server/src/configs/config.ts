@@ -25,6 +25,7 @@ const envSchema = z.object({
     PORT: z.string().default("3000"),
     HOST: z.string().default("127.0.0.1"),
     NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+    ALLOWED_ORIGINS: z.string().default(""), // Browser app origins, comma-separated; Electron file origins are allowed below.
     // CORS_ORIGINS: z.string().transform((val) => val.split(",")?.map((origin) => origin.trim())),
     GEMINI_API_KEY: z.string(),
     MODEL: z.string(),

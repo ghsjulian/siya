@@ -253,7 +253,7 @@ const createVisualPlan = async (task: string, image: string, width: number, heig
 The user explicitly requested this task: ${task}
 The attached image is the current desktop screenshot, sized ${width} by ${height} pixels.
 Inspect the visible interface and return JSON only in this exact shape:
-{"explanation":"one short sentence","actions":[{"type":"move_mouse","x":100,"y":200},{"type":"click","button":"left"}]}
+{"explanation":"one short sentence","actions":[{"type":"click","x":100,"y":200,"button":"left"}]}
 Rules:
 - Coordinates are pixels in the attached image, origin at the top-left.
 - Use at most 8 actions. Use move_mouse before click when a target must be selected.
@@ -281,15 +281,19 @@ Rules:
     if (!Array.isArray(parsed.actions) || parsed.actions.length > 8) throw new Error("Gemini Vision returned an invalid action plan.");
 
     const inside = (x: unknown, max: number) => Number.isInteger(x) && Number(x) >= 0 && Number(x) < max;
-    const actions = parsed.actions.map((item: any) => {
+    const actions = parsed.actions.flatMap((item: any) => {
         if (!item || typeof item !== "object" || typeof item.type !== "string") throw new Error("Invalid visual action.");
         switch (item.type) {
             case "move_mouse":
                 if (!inside(item.x, width) || !inside(item.y, height)) throw new Error("Vision returned out-of-screen coordinates.");
                 return { type: "move_mouse", x: item.x, y: item.y };
-            case "click":
+            case "click": {
                 if (!["left", "right", "middle", undefined].includes(item.button)) throw new Error("Invalid mouse button.");
-                return { type: "click", button: item.button || "left", double: item.double === true };
+                const click = { type: "click", button: item.button || "left", double: item.double === true };
+                if (item.x === undefined && item.y === undefined) return click;
+                if (!inside(item.x, width) || !inside(item.y, height)) throw new Error("Vision returned invalid click coordinates.");
+                return [{ type: "move_mouse", x: item.x, y: item.y }, click];
+            }
             case "drag_mouse":
                 if (![item.fromX, item.fromY, item.toX, item.toY].every((v: unknown, i: number) => inside(v, i % 2 === 0 ? width : height))) throw new Error("Vision returned invalid drag coordinates.");
                 return { type: "drag_mouse", fromX: item.fromX, fromY: item.fromY, toX: item.toX, toY: item.toY };

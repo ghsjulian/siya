@@ -98,3 +98,25 @@ Only recognized phrases are run as desktop actions. Other requests continue to G
 - `app/build/icon.svg`: Siya application icon used by electron-builder.
 
 Flow: voice/text transcript -> command parser -> preload API -> IPC -> Electron main process -> Linux application/file manager. The task result or error is shown in the Siya window.
+
+
+## GUI automation engine
+
+The extensible engine lives in `app/electron/automation/engine.cjs`.
+
+Current commands include:
+- Open Chromium, Chrome, Firefox, Files, Terminal, Calculator, or Editor (the selected program must be installed).
+- Open YouTube or another HTTP/HTTPS URL in the default browser.
+- Move the pointer using screen coordinates, click/double-click/right-click, scroll, type text, select all, press Enter/Tab/Escape, use common shortcuts, and close the active window.
+- Delete a regular file inside the user's Home folder only after a native confirmation dialog.
+- Install an APT package only after a native confirmation dialog and PolicyKit authorization.
+
+The X11/XWayland mouse and keyboard adapter uses `xdotool`. The Debian package declares `xdotool` as a dependency. Check the current session with `echo $XDG_SESSION_TYPE`. Wayland intentionally restricts global input injection; when no XWayland `DISPLAY` is available, the engine reports that limitation instead of pretending automation succeeded. A Wayland-specific portal/helper adapter can be added later.
+
+To add an application, add its fixed executable name to the `APPS` map in `app/electron/automation/engine.cjs`. To add an operation, add a validated case to `execute()`, then add its TypeScript type and natural-language phrase in `app/src/desktop/automation-parser.ts`. Never pass arbitrary shell strings from Gemini to Electron.
+
+Voice controls:
+- "Stop" cancels current speech and the active automation task; the microphone stays on.
+- "Chup thako" / "Be quiet" mutes Siya's speaker while the microphone remains active.
+- "Siya kotha bolo" / "Unmute Siya" restores voice output.
+- The existing voice activity detector checks in after 10 seconds of silence. It does not turn the microphone off.

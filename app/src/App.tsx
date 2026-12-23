@@ -30,24 +30,24 @@ const App: React.FC = () => {
   // Voice transcript theke desktop action bujhi.
   const handleDesktopCommand = useCallback((text: string): boolean => {
     const lower = text.trim().toLowerCase();
-    const command = lower.replace(/[,.!?।]/g, " ").replace(/\\s+/g, " ").trim();
+    const command = lower.replace(/[,.!?।]/g, " ").replace(/\s+/g, " ").trim();
 
     // "Stop" = current voice and automation immediately stop; mic stays on.
-    if (/^(stop|cancel|থামো|বন্ধ করো|theme jao|bondho koro)[.!]?$/i.test(lower)) {
+    if (/^(stop|cancel|থামো|বন্ধ করো|theme jao|bondho koro)$/i.test(command)) {
       muteRef.current?.(true); // Stop means silence the speaker, not the microphone.
       socketStopRef.current?.();
       return true;
     }
 
     // Quiet mode: mute Siya's speaker, not the microphone.
-    if (/^(chup thako|chup koro|be quiet|stop talking|চুপ থাকো|চুপ করো)[.!]?$/i.test(lower)) {
+    if (/^(chup thako|chup koro|be quiet|stop talking|চুপ থাকো|চুপ করো)$/i.test(command)) {
       muteRef.current?.(true);
       socketStopRef.current?.();
       return true;
     }
 
     // Wake Siya's voice again.
-    if (/^(haa ekhon kotha bolo|ha ekhon kotha bolo|haan ekhon kotha bolo|হ্যাঁ এখন কথা বলো|এখন কথা বলো|siya kotha bolo|talk siya|speak siya|unmute siya|সিয়া কথা বলো)$/i.test(lower)) {
+    if (/^(haa ekhon kotha bolo|ha ekhon kotha bolo|haan ekhon kotha bolo|হ্যাঁ এখন কথা বলো|এখন কথা বলো|siya kotha bolo|talk siya|speak siya|unmute siya|সিয়া কথা বলো)$/i.test(command)) {
       muteRef.current?.(false);
       return true;
     }

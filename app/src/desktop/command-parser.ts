@@ -25,8 +25,9 @@ export function parseDesktopCommand(input: string): DesktopCommand | null {
   // Task 3: Text file create; file name must end with .txt.
   const fileName = text.match(/([a-zA-Z0-9][a-zA-Z0-9 _().-]{0,70}\.txt)\b/i);
   if (fileName && /(file|ফাইল)/i.test(text) && /(create|make|banao|bana|বানাও|তৈরি)/i.test(text)) {
-    const contentMatch = text.match(/(?:write|content)\s+["']?(.+?)["']?\s*$/i)
-      || text.match(/(.+?)\s+(?:lekho|লেখো|লিখো)\s*$/i);
+    const afterCreate = text.split(/(?:create|make|banao|bana|বানাও|তৈরি)\s*/i).pop() || text; // Create phrase-er porer ongsho
+    const contentMatch = afterCreate.match(/(?:write|content)\s+["']?(.+?)["']?\s*$/i)
+      || afterCreate.match(/(?:,|and)?\s*(.+?)\s+(?:lekho|লেখো|লিখো)\s*$/i);
     const content = contentMatch ? contentMatch[1].replace(/["']$/, '').trim() : '';
     return { type: 'create_text_file', filename: fileName[1].trim(), content };
   }
@@ -41,7 +42,8 @@ export function parseDesktopCommand(input: string): DesktopCommand | null {
   }
 
   // Task 5: Website default browser e open.
-  const website = text.match(/(?:open|visit|go to)\s+(https?:\/\/[^\s]+|[a-z0-9-]+(?:\.[a-z0-9-]+)+)/i);
+  const website = text.match(/(?:open|visit|go to)\s+(https?:\/\/[^\s]+|[a-z0-9-]+(?:\.[a-z0-9-]+)+)/i)
+    || text.match(/(https?:\/\/[^\s]+|[a-z0-9-]+(?:\.[a-z0-9-]+)+)\s+(?:open|kholo|khule dao|koro)/i);
   if (website) return { type: 'open_website', url: website[1].replace(/[,.!?]+$/, '') };
 
   return null; // Chena command na hole normal Gemini chat

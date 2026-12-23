@@ -27,7 +27,7 @@ const App: React.FC = () => {
   const visualTaskRef = React.useRef<((task: string, capture: ScreenCapture) => boolean) | null>(null);
   const visualPlanRef = React.useRef<((plan: VisualPlan) => void) | null>(null);
   const lastCaptureRef = React.useRef<ScreenCapture | null>(null);
-  const visualTaskStateRef = React.useRef<{ task: string; verifying: boolean; requestId: number } | null>(null);
+  const visualTaskStateRef = React.useRef<{ task: string; verifying: boolean; requestId: number; attempt: number } | null>(null);
   const visualCancelledRef = React.useRef(false);
   const visualRequestIdRef = React.useRef(0);
 
@@ -76,7 +76,7 @@ const App: React.FC = () => {
     if (action?.type === "visual_task") {
       const requestId = ++visualRequestIdRef.current;
       visualCancelledRef.current = false;
-      visualTaskStateRef.current = { task: action.task, verifying: false, requestId };
+      visualTaskStateRef.current = { task: action.task, verifying: false, requestId, attempt: 0 };
       setDesktopNotice("Please allow Siya to view the screen in the system sharing dialog...");
       void (async () => {
         try {
@@ -171,9 +171,33 @@ const App: React.FC = () => {
         const state = visualTaskStateRef.current;
         if (!state || state.requestId !== visualRequestIdRef.current || visualCancelledRef.current) return;
         if (state.verifying) {
-          // Second screenshot is read-only: report whether the task visibly succeeded.
+          if (plan.complete) {
+            visualTaskStateRef.current = null;
+            setDesktopNotice("Verified complete: " + plan.explanation);
+            window.setTimeout(() => setDesktopNotice(""), 9000);
+            return;
+          }
+
+          // Bounded observe-act-verify loop: re-plan from a fresh screenshot twice.
+          if (state.attempt < 2 && lastCaptureRef.current) {
+            const nextState = { ...state, verifying: false, attempt: state.attempt + 1 };
+            visualTaskStateRef.current = nextState;
+            setDesktopNotice("Not complete yet. Re-scanning the window (" + (nextState.attempt + 1) + "/3)...");
+            if (!visualTaskRef.current?.(state.task, lastCaptureRef.current)) {
+              throw new Error("Could not send the updated screenshot for another attempt.");
+            }
+            return;
+          }
+
           visualTaskStateRef.current = null;
-          setDesktopNotice((plan.complete ? "Verified complete: " : "Verification result: ") + plan.explanation);
+          setDesktopNotice("Not fully verified: " + plan.explanation);
+          window.setTimeout(() => setDesktopNotice(""), 9000);
+          return;
+        }
+
+        if (plan.complete) {
+          visualTaskStateRef.current = null;
+          setDesktopNotice("Already complete: " + plan.explanation);
           window.setTimeout(() => setDesktopNotice(""), 9000);
           return;
         }
@@ -206,7 +230,7 @@ const App: React.FC = () => {
         const verificationCapture = await window.siyaDesktop!.captureScreen();
         if (visualCancelledRef.current || state.requestId !== visualRequestIdRef.current) throw new Error("Stopped by the user.");
         lastCaptureRef.current = verificationCapture;
-        visualTaskStateRef.current = { task, verifying: true, requestId: state.requestId };
+        visualTaskStateRef.current = { task, verifying: true, requestId: state.requestId, attempt: state.attempt };
         if (!visualTaskRef.current?.("VERIFY_ONLY: Check whether this task is now complete: " + task, verificationCapture)) {
           throw new Error("The task ran, but its result could not be sent for visual verification.");
         }

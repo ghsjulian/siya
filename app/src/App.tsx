@@ -1,45 +1,25 @@
-import React, { useEffect } from "react";
+import React, { useState } from "react";
 import Avatar from "./components/Avatar";
 import "./styles/app-ui.css";
 import useApp from "./hooks/useApp";
 import ChatRoom from "./components/ChatRoom";
 import useRecording from "./hooks/useRecording";
-import { useEmotion, type ExpressionName } from "./emotions";
+import { useEmotion } from "./emotions";
+import useSocket from "./hooks/useSocket";
 
 const App: React.FC = () => {
+  const [blob, setBlob] = useState<Blob | null>(null);
   const { isChat, toggleChat, setModelStatus } = useApp();
   // express("name", "optional sentence", { audioUrl, keep }) - see src/emotions
   const { expression, express, stop, isMuted, toggleMute, getMouth } =
     useEmotion();
   const { startSpeaking, stopSpeaking, isSpeaking, isRecording } =
     useRecording();
-
-  // Say "Namastei" once when the app opens
-  useEffect(() => {
-    const timer = window.setTimeout(() => express("namaste"), 1500);
-    // Browsers block sound before the first click, so greet again then
-    const activated = () => navigator.userActivation?.hasBeenActive;
-    const greet = (e: PointerEvent) => {
-      if (!(e.target as Element).closest("button")) express("namaste");
-    };
-    if (!activated()) {
-      window.addEventListener("pointerdown", greet, { once: true });
-    }
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("pointerdown", greet);
-    };
-  }, [express]);
-
-  // For testing: open the browser console and type  express("dance")
-  useEffect(() => {
-    if (import.meta.env.DEV) {
-      Object.assign(window, {
-        express: (name: ExpressionName, sentence?: string) =>
-          express(name, sentence),
-      });
-    }
-  }, [express]);
+  const socket = useSocket({
+    onSentence: (text) => console.log("Siya:", text),
+    onDone: () => console.log("done"),
+    onError: (message) => console.warn(message),
+  });
 
   // ---------- SOCKET: receive (server -> app) ----------
   // Server URL: ws://localhost:3000/ws/assistant
@@ -65,9 +45,10 @@ const App: React.FC = () => {
       if (await startSpeaking()) express("listening", "", { keep: true });
       return;
     }
-
     const data = await stopSpeaking();
     if (!data) return;
+    setBlob(data?.blob);
+    socket.sendSpeech(data.blob);
     express("thinking", "");
 
     console.log("Audio Data - ", data);
@@ -178,6 +159,7 @@ const App: React.FC = () => {
             </svg>
             <span>Start Chat</span>
           </button>
+          {blob && <audio controls src={URL.createObjectURL(blob)} />}
         </div>
       </section>
       {isChat && (

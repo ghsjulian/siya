@@ -36,4 +36,4 @@ const list = {
 
 export type ExpressionName = keyof typeof list;
 export const EXPRESSIONS: Record<ExpressionName, Expression> = list;
-export const DEFAULT_EXPRESSION: ExpressionName = "namaste";
+export const DEFAULT_EXPRESSION: ExpressionName = "thinking";

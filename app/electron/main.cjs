@@ -21,18 +21,19 @@ async function captureScreen() {
     });
 
     // Primary screen না থাকলে error দেখাই।
-    const screen = sources[0];
-    if (!screen || screen.thumbnail.isEmpty()) {
+    const screenSource = sources[0];
+    if (!screenSource || screenSource.thumbnail.isEmpty()) {
       throw new Error("No screen image available. Allow screen sharing in the Wayland portal.");
     }
 
     // Screenshot PNG Base64 হিসেবে ফেরত দিই।
     const display = screen.getPrimaryDisplay();
+    const imageSize = screenSource.thumbnail.getSize();
     return {
       ok: true,
-      image: screen.thumbnail.toPNG().toString("base64"),
-      width: 1440,
-      height: 900,
+      image: screenSource.thumbnail.toPNG().toString("base64"),
+      width: imageSize.width,
+      height: imageSize.height,
       actualWidth: display.size.width,
       actualHeight: display.size.height,
     };

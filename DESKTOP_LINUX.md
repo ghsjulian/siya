@@ -111,7 +111,7 @@ Current commands include:
 - Delete a regular file inside the user's Home folder only after a native confirmation dialog.
 - Install an APT package only after a native confirmation dialog and PolicyKit authorization.
 
-The X11/XWayland mouse and keyboard adapter uses `xdotool`. The Debian package declares `xdotool` as a dependency. Check the current session with `echo $XDG_SESSION_TYPE`. Wayland intentionally restricts global input injection; when no XWayland `DISPLAY` is available, the engine reports that limitation instead of pretending automation succeeded. A Wayland-specific portal/helper adapter can be added later.
+The current mouse and keyboard adapter uses `xdotool` and requires an X11/Xorg session. The Debian package declares `xdotool` as a dependency. Check the current session with `echo $XDG_SESSION_TYPE`. On Wayland, global input injection is intentionally blocked and the engine reports the limitation instead of pretending automation succeeded. Sign in to an Ubuntu on Xorg session for this first version; a dedicated Wayland portal/helper adapter can be added later.
 
 To add an application, add its fixed executable name to the `APPS` map in `app/electron/automation/engine.cjs`. To add an operation, add a validated case to `execute()`, then add its TypeScript type and natural-language phrase in `app/src/desktop/automation-parser.ts`. Never pass arbitrary shell strings from Gemini to Electron.
 

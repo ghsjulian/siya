@@ -48,7 +48,7 @@ const App: React.FC = () => {
       if (!socket.sendVoice(wav)) stop(); // server na thakle default pose
     },
     onNoise: stop,
-    onAutoStop: stop, // ten seconds of silence automatically turns the mic off
+    onSilence: socket.sendIdleNudge, // after 10 seconds, Siya checks in without stopping the mic
   });
 
   // test: browser console e likhun  express("dance")
@@ -62,6 +62,11 @@ const App: React.FC = () => {
 
   // ready na howa porjonto loading
   const modelReady = modelStatus === "VRM READY";
+
+  // Ask for mic permission and start listening automatically once the avatar and server are ready.
+  useEffect(() => {
+    if (modelReady && socket.isConnected && !voice.isOn) void voice.start();
+  }, [modelReady, socket.isConnected, voice.isOn, voice.start]);
   const loading = !modelReady
     ? modelStatus === "LOADING" ? "Loading Siya..." : modelStatus
     : !socket.isConnected ? "Connecting to server..." : null;
@@ -78,6 +83,14 @@ const App: React.FC = () => {
     <main className={`app ${loading ? "" : "ready"}`}>
       {loading && <Loader label={loading} />}
       <section className={`avatar-card ${isChat ? "active" : ""}`}>
+        <div className="language-picker">
+          <label htmlFor="siya-language">Siya speaks</label>
+          <select id="siya-language" value={socket.language} onChange={(e) => socket.setLanguage(e.target.value as "en" | "bn" | "hi")}>
+            <option value="en">English</option>
+            <option value="bn">বাংলা</option>
+            <option value="hi">हिन्दी</option>
+          </select>
+        </div>
         <Avatar
           expression={expression}
           isListening={voice.isHearing}
@@ -182,6 +195,8 @@ const App: React.FC = () => {
             messages={socket.messages}
             isThinking={socket.isThinking}
             onSend={socket.sendText}
+            language={socket.language}
+            onLanguageChange={socket.setLanguage}
           />
         </section>
       )}

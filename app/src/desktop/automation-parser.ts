@@ -35,9 +35,20 @@ export function parseAutomationCommand(input: string): AutomationAction | null {
   const namedApp = clean.match(/^(?:please\s+)?(?:open|launch|start|run)\s+(.+?)\s+(?:app|application)$/i);
   if (namedApp && namedApp[1].length <= 80) return { type: 'open_app', name: namedApp[1].trim() };
 
+  // Explicit keyboard shortcuts take priority over visual target matching.
+  if (/^(select all|select everything|সব.*সিলেক্ট)$/.test(clean)) return { type: 'select_all' };
+  if (/^(press|hit) enter$/.test(clean) || /enter চাপ|enter দাও/.test(clean)) return { type: 'press_key', key: 'Enter' };
+  if (/^(press|hit) tab$/.test(clean)) return { type: 'press_key', key: 'Tab' };
+  if (/^(press|hit) escape$/.test(clean)) return { type: 'press_key', key: 'Escape' };
+  if (/^scroll (up|down|left|right)$/.test(clean)) return { type: 'scroll', direction: clean.split(' ')[1] as 'up' | 'down' | 'left' | 'right' };
+  if (/^(copy|paste|cut|undo|save|new tab)$/.test(clean)) {
+    const shortcut = clean.replace(' ', '_');
+    return { type: 'hotkey', name: shortcut as 'copy' | 'paste' | 'cut' | 'undo' | 'save' | 'new_tab' };
+  }
+
   // Route natural-language requests about a visible control to screenshot analysis.
   // This intentionally catches "click Save", "press Continue", and "select the title".
-  const visualVerb = /\b(click|tap|press|select|find|locate|focus|choose|activate|inspect|scan|look for|scroll to|highlight|open|double click|right click)\b/i;
+  const visualVerb = /\b(click|tap|press|select|find|locate|focus|choose|activate|inspect|scan|look at|look for|read|analyze|describe|scroll to|highlight|open|double click|right click)\b/i;
   const visualTarget = /\b(button|icon|menu|tab|field|textbox|text box|dialog|popup|link|checkbox|radio|dropdown|drop-down|search|save|submit|continue|cancel|settings|profile|login|sign in|sign out|next|back|close|upload|download|sidebar|navigation|window|page|screen)\b/i;
   const banglaVisual = /(ক্লিক|চাপো|চাপ দাও|নির্বাচন|খুঁজে|খোলো|স্ক্রল).*(বাটন|বোতাম|আইকন|মেনু|ট্যাব|ফিল্ড|লিংক|সার্চ|সেভ|সাবমিট|উইন্ডো|পেজ|স্ক্রিন)/i;
   const directTarget = /^(?:please\s+)?(?:click|tap|press|select|find|locate|focus|choose|activate|scan|highlight|open|double click|right click)\s+(?:on\s+)?(?:the\s+)?(.{1,100})$/i.test(clean);

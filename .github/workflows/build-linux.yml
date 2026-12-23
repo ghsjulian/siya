@@ -28,6 +28,10 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
 
+      - name: Install dependencies
+        working-directory: app
+        run: npm install --no-audit --no-fund
+
       - name: Build Debian package
         run: npm run build:linux
 

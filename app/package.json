@@ -6,6 +6,7 @@
   "description": "Siya - Personal AI Voice Assistant",
   "homepage": "https://github.com/ghsjulian/siya",
   "author": "GHS Julian",
+  "desktopName": "siya",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
@@ -63,7 +64,6 @@
         }
       ],
       "category": "Utility",
-      "desktopName": "siya",
       "syncDesktopName": true,
       "executableName": "siya",
       "synopsis": "Siya personal AI voice assistant",

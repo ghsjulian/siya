@@ -57,14 +57,11 @@ function registerScreenCapture(isTrustedAppUrl) {
       // Capture can still work for this session if persistent tokens are unsupported.
     }
 
-    const display = screen.getPrimaryDisplay();
-    const maxWidth = Math.max(1, Math.round(display.size.width * display.scaleFactor));
-    const maxHeight = Math.max(1, Math.round(display.size.height * display.scaleFactor));
-    const image = source.thumbnail.resize({
-      width: Math.min(maxWidth, 1600),
-      height: Math.min(maxHeight, 900),
-      quality: 'good'
-    });
+    const display = screen.getAllDisplays().find((item) => String(item.id) === source.display_id) || screen.getPrimaryDisplay();
+    const maxWidth = Math.max(1, Math.round(display.bounds.width * display.scaleFactor));
+    const maxHeight = Math.max(1, Math.round(display.bounds.height * display.scaleFactor));
+    // Set only width so Electron preserves the screenshot's original aspect ratio.
+    const image = source.thumbnail.resize({ width: 1600, quality: 'good' });
     const pngSize = image.getSize();
     const jpeg = image.toJPEG(72);
 

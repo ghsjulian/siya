@@ -72,7 +72,9 @@ function registerScreenCapture(isTrustedAppUrl) {
       mimeType: 'image/jpeg',
       data: jpeg.toString('base64'),
       width: pngSize.width,
-      height: pngSize.height
+      height: pngSize.height,
+      screenWidth: maxWidth,
+      screenHeight: maxHeight
     };
   });
 }

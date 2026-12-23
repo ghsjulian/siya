@@ -197,6 +197,9 @@ const App: React.FC = () => {
   const voice = useVoice({
     isSiyaTalking: socket.isTalking,
     onSpeechStart: () => { // apni bolle Siya chup kore shune
+      visualRequestIdRef.current += 1;
+      visualCancelledRef.current = true;
+      visualTaskStateRef.current = null;
       socket.bargeIn();
       void window.siyaDesktop?.stopAutomation(); // Speaking interrupts the current desktop task too.
       express("listening", "", { keep: true });

@@ -55,7 +55,7 @@ Return a concise English reply.
   if (!output) throw new Error("Gemini returned an empty visual plan.");
   const plan = JSON.parse(output) as VisualPlan;
   if (typeof plan.done !== "boolean" || typeof plan.reply !== "string" ||
-      typeof plan.needsConfirmation !== "boolean()".replace("()", "") ||
+      typeof plan.needsConfirmation !== "boolean" ||
       (plan.action !== null && typeof plan.action !== "object")) {
     throw new Error("Gemini returned an invalid visual plan.");
   }

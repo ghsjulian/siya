@@ -16,6 +16,13 @@ export function parseAutomationCommand(input: string): AutomationAction | null {
   const url = lower.match(/(?:open|visit|go to)\s+(https?:\/\/[^\s]+|[a-z0-9-]+(?:\.[a-z0-9-]+)+)/);
   if (url) return { type: 'open_url', url: url[1].replace(/[,.!?]+$/, '') };
 
+  // Ask Gemini Vision to inspect the current screen for named UI elements.
+  // This rule must run before the generic "click" rule below.
+  if (/\\b(screen|on the screen|on screen|button|icon|menu|tab|field|textbox|text box|dialog|popup)\\b/i.test(text)
+      && /\\b(click|press|select|find|locate|open|focus|type|look|inspect)\\b/i.test(text)) {
+    return { type: 'visual_task', task: text };
+  }
+
   // Mouse pointer and click.
   const move = lower.match(/(?:move|take) (?:the )?(?:mouse|cursor)(?: to)?\s+(\d{1,5})[, ]+([0-9]{1,5})/);
   if (move) return { type: 'move_mouse', x: Number(move[1]), y: Number(move[2]) };

@@ -129,3 +129,9 @@ Voice controls:
 - "Chup thako" / "Be quiet" mutes Siya's speaker while the microphone remains active.
 - "Siya kotha bolo" / "Unmute Siya" restores voice output.
 - The existing voice activity detector checks in after 10 seconds of silence. It does not turn the microphone off.
+
+## Wayland GUI and visual automation
+
+For Ubuntu Wayland setup, ydotool daemon permissions, screen-sharing consent, and example visual commands, read `app/electron/automation/WAYLAND_SETUP.md`.
+
+The visual engine captures the current screen through the OS portal, sends the image and task to the configured Gemini backend, validates the returned mouse/keyboard plan, executes it, and asks Gemini to verify the result with a second screenshot. Screen images are sent to your configured backend for analysis.

@@ -32,6 +32,16 @@ export function parseAutomationCommand(input: string): AutomationAction | null {
   if (/press enter|hit enter|enter চাপ|enter দাও/.test(lower)) return { type: 'press_key', key: 'Enter' };
   if (/press tab/.test(lower)) return { type: 'press_key', key: 'Tab' };
   if (/press escape/.test(lower)) return { type: 'press_key', key: 'Escape' };
+  if (/scroll up/.test(lower)) return { type: 'scroll', direction: 'up' };
+  if (/scroll down/.test(lower)) return { type: 'scroll', direction: 'down' };
+  if (/scroll left/.test(lower)) return { type: 'scroll', direction: 'left' };
+  if (/scroll right/.test(lower)) return { type: 'scroll', direction: 'right' };
+  if (/copy/.test(lower)) return { type: 'hotkey', name: 'copy' };
+  if (/paste/.test(lower)) return { type: 'hotkey', name: 'paste' };
+  if (/cut/.test(lower)) return { type: 'hotkey', name: 'cut' };
+  if (/undo/.test(lower)) return { type: 'hotkey', name: 'undo' };
+  if (/save/.test(lower)) return { type: 'hotkey', name: 'save' };
+  if (/new tab/.test(lower)) return { type: 'hotkey', name: 'new_tab' };
   if (/^(?:close|shut) (?:it|this|the)? ?(?:window|application|app|chromium|chrome|firefox)?[.!]?$/i.test(text) || /window close/.test(lower)) return { type: 'close_window' };
   const typing = text.match(/^(?:type|write|লিখো|টাইপ করো)\s+(.+)$/i);
   if (typing) return { type: 'type_text', text: typing[1] };

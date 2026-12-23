@@ -16,6 +16,7 @@ export interface ChatMessage {
 export interface SocketHandlers {
   onExpression?: (name: ExpressionName) => void; // Siya'r mood
   onIdle?: () => void; // kotha bola sesh
+  onOffline?: () => void; // Siya farewell diye mic bondho kore
   onError?: (message: string) => void; // somossa
 }
 
@@ -54,7 +55,9 @@ const useSocket = (handlers: SocketHandlers = {}) => {
   const replyingRef = useRef(false); // server ekhono reply dicche?
   const replyIdRef = useRef<number | null>(null); // cholti Siya bubble
   const ignoreRef = useRef(false); // thamanor por purono data baad
-  const greetedRef = useRef(false); // "Namastei" ekbar e
+  const greetedRef = useRef(false); // greeting ekbar e
+  const idleReplyRef = useRef(false);
+  const idleTimeoutRef = useRef<number | null>(null);
 
   // chat e notun message
   const addMessage = useCallback((from: ChatMessage["from"], text: string) => {
@@ -176,7 +179,21 @@ const useSocket = (handlers: SocketHandlers = {}) => {
         }
         if (msg.type === "done") {
           endReply();
+          if (idleReplyRef.current) {
+            idleReplyRef.current = false;
+            if (idleTimeoutRef.current !== null) window.clearTimeout(idleTimeoutRef.current);
+            idleTimeoutRef.current = window.setTimeout(() => {
+              if (wsRef.current?.readyState === WebSocket.OPEN) {
+                replyingRef.current = true;
+                setThinking(true);
+                wsRef.current.send(JSON.stringify({ type: "offline" }));
+              }
+            }, 10000);
+          }
           checkIdle();
+        }
+        if (msg.type === "offline_done") {
+          handlersRef.current.onOffline?.();
         }
         if (msg.type === "error") {
           endReply();
@@ -199,6 +216,7 @@ const useSocket = (handlers: SocketHandlers = {}) => {
     return () => { // page bondho hole shob porishkar
       closed = true;
       window.clearTimeout(retry);
+      if (idleTimeoutRef.current !== null) window.clearTimeout(idleTimeoutRef.current);
       window.removeEventListener("pointerdown", unlock);
       wsRef.current?.close();
       stopAudio();
@@ -209,6 +227,9 @@ const useSocket = (handlers: SocketHandlers = {}) => {
 
   /** Siya ke thamano */
   const bargeIn = useCallback(() => {
+    if (idleTimeoutRef.current !== null) window.clearTimeout(idleTimeoutRef.current);
+    idleTimeoutRef.current = null;
+    idleReplyRef.current = false;
     stopAudio();
     replyingRef.current = false;
     replyIdRef.current = null;
@@ -250,6 +271,7 @@ const useSocket = (handlers: SocketHandlers = {}) => {
   const sendIdleNudge = useCallback(() => {
     if (wsRef.current?.readyState !== WebSocket.OPEN || replyingRef.current) return false;
     replyingRef.current = true;
+    idleReplyRef.current = true;
     setThinking(true);
     wsRef.current.send(JSON.stringify({ type: "idle" }));
     return true;

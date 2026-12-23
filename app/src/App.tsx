@@ -74,6 +74,7 @@ const App: React.FC = () => {
             throw new Error("Could not send the screen image to the assistant server.");
           }
         } catch (error) {
+          visualTaskStateRef.current = null;
           const message = error instanceof Error ? error.message : "Unknown screen capture error";
           setDesktopNotice("Visual task failed: " + message);
           window.setTimeout(() => setDesktopNotice(""), 9000);

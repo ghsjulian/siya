@@ -35,7 +35,7 @@ app.post("/api/chat", async (request: Request, response: Response) => {
     }
 
     // Request body থেকে input নিই।
-    const { text, audio, language } = request.body as {
+    const { text, audio, language, history } = request.body as {
       text?: string;
       audio?: string;
       language?: "en" | "bn" | "hi";
@@ -63,11 +63,11 @@ app.post("/api/chat", async (request: Request, response: Response) => {
 
     // User-এর message Gemini-তে পাঠিয়ে answer তৈরি করি।
     // আগের কথাগুলো থেকে শুধু শেষ ২০টি message conversation context হিসেবে নিই।
-    const history = Array.isArray(request.body.history)
-      ? request.body.history.filter((item) => (item.role === "user" || item.role === "model") && typeof item.text === "string").slice(-20)
+    const safeHistory = Array.isArray(history)
+      ? history.filter((item) => (item.role === "user" || item.role === "model") && typeof item.text === "string").slice(-20)
       : [];
     // আগের conversation সহ নতুন message Gemini-তে পাঠাই।
-    const answer = await generateAIResponse(transcript, language || "en", history);
+    const answer = await generateAIResponse(transcript, language || "en", safeHistory);
 
     // Assistant-এর answer server terminal-এ log করি।
     console.log("[Siya replied]", answer);

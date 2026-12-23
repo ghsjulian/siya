@@ -24,6 +24,7 @@ const App: React.FC = () => {
   const muteRef = React.useRef<((value: boolean) => void) | null>(null);
   const visualTaskRef = React.useRef<((task: string, capture: ScreenCapture) => boolean) | null>(null);
   const visualPlanRef = React.useRef<((plan: VisualPlan) => void) | null>(null);
+  const lastCaptureRef = React.useRef<ScreenCapture | null>(null);
 
   // Voice transcript theke desktop action bujhi.
   const handleDesktopCommand = useCallback((text: string): boolean => {
@@ -59,6 +60,7 @@ const App: React.FC = () => {
       void (async () => {
         try {
           const capture = await window.siyaDesktop!.captureScreen();
+          lastCaptureRef.current = capture;
           setDesktopNotice("Screen shared. Asking Siya to inspect the visible interface...");
           if (!visualTaskRef.current?.(action.task, capture)) {
             throw new Error("Could not send the screen image to the assistant server.");
@@ -127,8 +129,17 @@ const App: React.FC = () => {
     void (async () => {
       try {
         setDesktopNotice(plan.explanation || "I found the requested control. Working...");
+        const capture = lastCaptureRef.current;
         for (const action of plan.actions) {
-          await window.siyaDesktop!.automate(action);
+          // Gemini coordinates are based on the resized screenshot; convert them to display pixels.
+          const sx = capture ? capture.screenWidth / capture.width : 1;
+          const sy = capture ? capture.screenHeight / capture.height : 1;
+          const scaled = action.type === "move_mouse"
+            ? { ...action, x: Math.round(action.x * sx), y: Math.round(action.y * sy) }
+            : action.type === "drag_mouse"
+              ? { ...action, fromX: Math.round(action.fromX * sx), fromY: Math.round(action.fromY * sy), toX: Math.round(action.toX * sx), toY: Math.round(action.toY * sy) }
+              : action;
+          await window.siyaDesktop!.automate(scaled);
         }
         setDesktopNotice("Visual task completed. " + (plan.explanation || ""));
       } catch (error) {

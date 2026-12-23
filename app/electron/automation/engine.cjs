@@ -9,6 +9,7 @@ const path = require('node:path');
 const MAX_TEXT = 4000; // Ekbar e beshi text type korbo na.
 const APPS = {
   chromium: 'chromium',
+  chrome: 'google-chrome',
   'google chrome': 'google-chrome',
   firefox: 'firefox',
   files: 'nautilus',
@@ -50,9 +51,10 @@ function run(program, args, timeout = 12000) {
 
 async function requireXdotool() {
   if (process.platform !== 'linux') throw new Error('GUI automation is currently configured for Linux.');
-  if (process.env.WAYLAND_DISPLAY && !process.env.DISPLAY) {
-    throw new Error('This Wayland session has no XWayland DISPLAY. Global mouse/keyboard control needs a Wayland-compatible input helper and user permission.');
+  if (process.env.XDG_SESSION_TYPE === 'wayland') {
+    throw new Error('Wayland session detected. xdotool cannot reliably control native Wayland windows. For full mouse/keyboard automation, sign in to an Ubuntu on Xorg session; a dedicated Wayland portal/helper adapter can be added later.');
   }
+  if (!process.env.DISPLAY) throw new Error('No X11 DISPLAY found. Start an X11 desktop session to use GUI automation.');
   await run('which', ['xdotool'], 3000);
 }
 

@@ -32,7 +32,7 @@ export function parseAutomationCommand(input: string): AutomationAction | null {
   if (/press enter|hit enter|enter চাপ|enter দাও/.test(lower)) return { type: 'press_key', key: 'Enter' };
   if (/press tab/.test(lower)) return { type: 'press_key', key: 'Tab' };
   if (/press escape/.test(lower)) return { type: 'press_key', key: 'Escape' };
-  if (/close (?:this )?(?:window|application|app)|window close/.test(lower)) return { type: 'close_window' };
+  if (/^(?:close|shut) (?:it|this|the)? ?(?:window|application|app|chromium|chrome|firefox)?[.!]?$/i.test(text) || /window close/.test(lower)) return { type: 'close_window' };
   const typing = text.match(/^(?:type|write|লিখো|টাইপ করো)\s+(.+)$/i);
   if (typing) return { type: 'type_text', text: typing[1] };
 

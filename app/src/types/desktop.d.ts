@@ -13,6 +13,7 @@ export type AutomationAction =
   | { type: 'open_app'; name: string }
   | { type: 'open_url'; url: string }
   | { type: 'move_mouse'; x: number; y: number }
+  | { type: 'drag_mouse'; fromX: number; fromY: number; toX: number; toY: number }
   | { type: 'click'; button?: 'left' | 'right' | 'middle'; double?: boolean }
   | { type: 'type_text'; text: string }
   | { type: 'press_key'; key: string }

@@ -67,3 +67,34 @@ Launch Siya from the application menu, or run:
 - The backend must be reachable at the configured WebSocket URL when Siya starts.
 - Build on Linux for the .deb target. The current command creates an x64 package; ARM64 can be built with cd app && npm run build:linux:arm64.
 - Microphone permission is granted only to the packaged Siya renderer (and the local Vite origin during development). Linux desktop privacy settings may still affect microphone access.
+
+## Desktop actions
+
+Siya Desktop includes a small, allowlisted Linux action set:
+
+- Open Desktop, Downloads, Documents, or Home in the default file manager.
+- Create a `.txt` file on Desktop and open it with the default text editor.
+- Create a new Desktop folder and open it.
+- Open an HTTP/HTTPS website in the default browser.
+- Launch an installed calculator (GNOME Calculator, KCalc, Galculator, or xcalc).
+
+Say or type commands such as:
+
+- "Open my Desktop folder"
+- "Create hello.txt file and write Hello World"
+- "Create a folder named Projects"
+- "Open calculator"
+- "Open example.com"
+
+Only recognized phrases are run as desktop actions. Other requests continue to Gemini normally. File/folder names are validated, existing files are never overwritten, and arbitrary terminal commands are not accepted. The app displays the OS error if an action fails.
+
+## Simple Electron structure
+
+- `app/electron/main.cjs`: creates the app window and registers desktop actions.
+- `app/electron/preload.cjs`: exposes one small, safe API to React.
+- `app/electron/desktop/tasks.cjs`: performs the five allowlisted desktop tasks.
+- `app/src/desktop/command-parser.ts`: recognizes supported English/Banglish/Bengali command patterns.
+- `app/src/types/desktop.d.ts`: TypeScript types for the preload API.
+- `app/build/icon.svg`: Siya application icon used by electron-builder.
+
+Flow: voice/text transcript -> command parser -> preload API -> IPC -> Electron main process -> Linux application/file manager. The task result or error is shown in the Siya window.

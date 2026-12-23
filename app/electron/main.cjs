@@ -1,5 +1,7 @@
 const { app, BrowserWindow, session, shell } = require('electron')
 const path = require('node:path')
+const { fileURLToPath } = require('node:url') // file:// URL theke safe path
+const registerDesktopTasks = require('./desktop/tasks.cjs') // Desktop task handler
 
 const APP_NAME = 'Siya'
 const DEV_SERVER_URL = process.env.SIYA_DEV_SERVER_URL
@@ -13,7 +15,11 @@ function isTrustedAppUrl(rawUrl) {
   try {
     const url = new URL(rawUrl)
 
-    if (url.protocol === 'file:') return true
+    if (url.protocol === 'file:') {
+      const currentFile = path.resolve(fileURLToPath(url)) // Je file load hoyeche
+      const trustedFile = path.resolve(__dirname, '../dist/index.html') // Siya'r nijer UI
+      return currentFile === trustedFile // Onno local file ke trusted dhori na
+    }
 
     return DEV_SERVER_URL && url.origin === new URL(DEV_SERVER_URL).origin
   } catch {
@@ -94,6 +100,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   configureMediaPermissions()
+  registerDesktopTasks(isTrustedAppUrl) // Safe desktop actions register
   createWindow()
 
   app.on('activate', () => {

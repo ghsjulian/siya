@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Avatar from "./components/Avatar";
 import "./styles/app-ui.css";
 import "./styles/animations.css";
@@ -8,6 +8,7 @@ import useVoice from "./hooks/useVoice";
 import Loader from "./components/Loader";
 import { useEmotion, type ExpressionName } from "./emotions";
 import useSocket from "./hooks/useSocket";
+import { parseDesktopCommand } from "./desktop/command-parser";
 
 const App: React.FC = () => {
   const { isChat, toggleChat, modelStatus, setModelStatus } = useApp(); // chat, model status
@@ -15,6 +16,24 @@ const App: React.FC = () => {
   const [isClosing, setClosing] = useState(false); // chat bondho howar animation cholche?
   const [manualMicOff, setManualMicOff] = useState(false); // do not auto-restart after the user stops the mic
   const [offlineRequested, setOfflineRequested] = useState(false);
+  const [desktopNotice, setDesktopNotice] = useState(""); // Desktop task-er result dekhanor jonno
+
+  // User-er kotha known desktop command hole Electron-ke pathai.
+  const handleDesktopCommand = useCallback(async (text: string) => {
+    const command = parseDesktopCommand(text); // Kotha theke command ber kori
+    if (!command || !window.siyaDesktop?.isDesktop) return; // Web browser hole skip
+
+    setDesktopNotice("Siya is working..."); // Kaj cholche
+    try {
+      const result = await window.siyaDesktop.runTask(command); // Main Process-e task pathai
+      setDesktopNotice(result.message); // Success ba OS-er error dekhai
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unknown desktop error";
+      setDesktopNotice("Could not complete the task: " + message); // Asol error user-ke janai
+    }
+
+    window.setTimeout(() => setDesktopNotice(""), 7000); // 7 second por notice hide
+  }, []);
 
   // chat khola ba bondho
   const handleChat = () => {
@@ -31,6 +50,7 @@ const App: React.FC = () => {
   const socket = useSocket({
     // server je mood pathay sei expression (lekha "" = browser voice bondho)
     onExpression: (name) => express(name, "", { keep: true }),
+    onUser: (text) => { void handleDesktopCommand(text); }, // Voice/text command check
     onIdle: stop, // kotha sesh hole default pose
     onOffline: () => setOfflineRequested(true),
     onError: (message) => {
@@ -95,6 +115,15 @@ const App: React.FC = () => {
 
   return (
     <main className={`app ${loading ? "" : "ready"}`}>
+      {desktopNotice && (
+        <div role="status" aria-live="polite" style={{
+          position: "fixed", top: 18, left: "50%", transform: "translateX(-50%)",
+          zIndex: 1000, maxWidth: "min(90vw, 560px)", padding: "12px 18px",
+          borderRadius: 14, background: "rgba(25, 20, 45, 0.96)",
+          border: "1px solid rgba(160, 120, 255, 0.65)", color: "#fff",
+          boxShadow: "0 10px 35px rgba(0,0,0,.35)", fontSize: 14
+        }}>{desktopNotice}</div>
+      )}
       {loading && <Loader label={loading} />}
       <section className={`avatar-card ${isChat ? "active" : ""}`}>
         <div className="language-picker">

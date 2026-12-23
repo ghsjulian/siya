@@ -3,10 +3,10 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Siya - Personal AI Voice Assistant",
+  "description": "Siya — Personal AI Voice Assistant",
   "homepage": "https://github.com/ghsjulian/siya",
   "author": "GHS Julian",
-  "desktopName": "siya",
+  "desktopName": "Siya",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
@@ -60,15 +60,18 @@
       "target": [
         {
           "target": "deb",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "category": "Utility",
       "syncDesktopName": true,
       "executableName": "siya",
       "synopsis": "Siya personal AI voice assistant",
-      "description": "A personal AI voice assistant with a 3D avatar and real-time voice conversation.",
-      "maintainer": "GHS Julian"
+      "description": "Siya personal AI voice assistant with desktop actions, voice and chat.",
+      "maintainer": "GHS Julian",
+      "icon": "build/icon.svg"
     },
     "deb": {
       "priority": "optional"

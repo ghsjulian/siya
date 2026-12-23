@@ -2,6 +2,13 @@ name: Build Siya Linux DEB
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "app/**"
+      - "package.json"
+      - ".gitignore"
+      - "DESKTOP_LINUX.md"
+      - ".github/workflows/build-linux.yml"
   push:
     branches: [main]
     paths:

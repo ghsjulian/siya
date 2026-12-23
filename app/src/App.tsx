@@ -50,7 +50,7 @@ const App: React.FC = () => {
     // Wake Siya's voice again.
     if (/^(haa ekhon kotha bolo|ha ekhon kotha bolo|haan ekhon kotha bolo|হ্যাঁ এখন কথা বলো|এখন কথা বলো|siya kotha bolo|talk siya|speak siya|unmute siya|সিয়া কথা বলো)$/i.test(command)) {
       muteRef.current?.(false);
-      return true;
+      return false; // Let Gemini answer now that voice output is enabled again.
     }
 
     const action = parseAutomationCommand(text);

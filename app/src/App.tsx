@@ -36,7 +36,7 @@ const App: React.FC = () => {
     },
   });
 
-  // mic: page load thekei shune, kotha thamlei pathay
+  // mic: button click korle shuru hoy; turn-er majhe listening chalu thake
   const voice = useVoice({
     isSiyaTalking: socket.isTalking,
     onSpeechStart: () => { // apni bolle Siya chup kore shune

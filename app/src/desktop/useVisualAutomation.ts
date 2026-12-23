@@ -55,7 +55,13 @@ export default function useVisualAutomation() {
         if (stoppedRef.current) break;
 
         // Validated action Electron main process-এ পাঠাই।
-        const result = await window.siyaDesktop.runAction(plan.action);
+        const action = { ...plan.action } as Record<string, unknown>;
+        // Screenshot scaled থাকলে Gemini-এর coordinate আসল screen size-এ রূপান্তর করি।
+        if (typeof action.x === "number" && typeof action.y === "number" && capture.width && capture.height && capture.actualWidth && capture.actualHeight) {
+          action.x = Math.round(action.x * capture.actualWidth / capture.width);
+          action.y = Math.round(action.y * capture.actualHeight / capture.height);
+        }
+        const result = await window.siyaDesktop.runAction(action);
         if (!result.ok) throw new Error(result.error || "Desktop action failed.");
 
         history.push(JSON.stringify(plan.action));

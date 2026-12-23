@@ -25,6 +25,7 @@ const App: React.FC = () => {
   const visualTaskRef = React.useRef<((task: string, capture: ScreenCapture) => boolean) | null>(null);
   const visualPlanRef = React.useRef<((plan: VisualPlan) => void) | null>(null);
   const lastCaptureRef = React.useRef<ScreenCapture | null>(null);
+  const visualTaskStateRef = React.useRef<{ task: string; verifying: boolean } | null>(null);
 
   // Voice transcript theke desktop action bujhi.
   const handleDesktopCommand = useCallback((text: string): boolean => {
@@ -61,6 +62,7 @@ const App: React.FC = () => {
         try {
           const capture = await window.siyaDesktop!.captureScreen();
           lastCaptureRef.current = capture;
+          visualTaskStateRef.current = { task: action.task, verifying: false };
           setDesktopNotice("Screen shared. Asking Siya to inspect the visible interface...");
           if (!visualTaskRef.current?.(action.task, capture)) {
             throw new Error("Could not send the screen image to the assistant server.");
@@ -128,6 +130,22 @@ const App: React.FC = () => {
   visualPlanRef.current = (plan) => {
     void (async () => {
       try {
+        const state = visualTaskStateRef.current;
+        if (state?.verifying) {
+          // Second screenshot is read-only: report whether the task visibly succeeded.
+          visualTaskStateRef.current = null;
+          setDesktopNotice((plan.complete ? "Verified complete: " : "Verification result: ") + plan.explanation);
+          window.setTimeout(() => setDesktopNotice(""), 9000);
+          return;
+        }
+
+        if (!plan.actions.length) {
+          visualTaskStateRef.current = null;
+          setDesktopNotice(plan.explanation || "I could not find a safe visible action.");
+          window.setTimeout(() => setDesktopNotice(""), 9000);
+          return;
+        }
+
         setDesktopNotice(plan.explanation || "I found the requested control. Working...");
         const capture = lastCaptureRef.current;
         for (const action of plan.actions) {
@@ -141,8 +159,18 @@ const App: React.FC = () => {
               : action;
           await window.siyaDesktop!.automate(scaled);
         }
-        setDesktopNotice("Visual task completed. " + (plan.explanation || ""));
+
+        // Take another screenshot and ask Gemini to verify the result without further actions.
+        const task = state?.task || "the requested desktop task";
+        const verificationCapture = await window.siyaDesktop!.captureScreen();
+        lastCaptureRef.current = verificationCapture;
+        visualTaskStateRef.current = { task, verifying: true };
+        if (!visualTaskRef.current?.("VERIFY_ONLY: Check whether this task is now complete: " + task, verificationCapture)) {
+          throw new Error("The task ran, but its result could not be sent for visual verification.");
+        }
+        setDesktopNotice("Actions completed. Checking the screen...");
       } catch (error) {
+        visualTaskStateRef.current = null;
         const message = error instanceof Error ? error.message : "Unknown automation error";
         setDesktopNotice("Visual automation stopped: " + message);
       }

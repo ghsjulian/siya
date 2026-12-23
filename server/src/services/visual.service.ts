@@ -43,7 +43,21 @@ Return a concise English reply.
         properties: {
           done: { type: Type.BOOLEAN },
           reply: { type: Type.STRING },
-          action: { type: Type.OBJECT, nullable: true },
+          action: {
+            type: Type.OBJECT,
+            nullable: true,
+            properties: {
+              type: { type: Type.STRING, nullable: true },
+              x: { type: Type.INTEGER, nullable: true },
+              y: { type: Type.INTEGER, nullable: true },
+              text: { type: Type.STRING, nullable: true },
+              key: { type: Type.STRING, nullable: true },
+              direction: { type: Type.STRING, nullable: true },
+              app: { type: Type.STRING, nullable: true },
+              url: { type: Type.STRING, nullable: true },
+              ms: { type: Type.INTEGER, nullable: true },
+            },
+          },
           needsConfirmation: { type: Type.BOOLEAN },
         },
         required: ["done", "reply", "action", "needsConfirmation"],

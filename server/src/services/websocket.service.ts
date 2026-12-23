@@ -8,16 +8,39 @@ import { generateAIResponse, transcribeAudio } from "./gemini.service.js";
 // Cartesia দিয়ে AI voice তৈরি করি।
 import { generateSpeech } from "./cartesia.service.js";
 
+// Supported client device type।
+export type DeviceType = "web" | "linux" | "electron" | "android";
+// Server-এ connected device-এর তথ্য।
+type ConnectedDevice = {
+  device: DeviceType;
+  connectedAt: Date;
+};
+
+// সব connected client এবং তাদের device একটি Map-এ রাখি।
+export const connectedDevices = new Map<WebSocket, ConnectedDevice>();
+
 // Conversation message-এর type।
 type HistoryItem = { role: "user" | "model"; text: string };
 // Client থেকে আসা message-এর type।
 type ClientMessage = {
   type: "auth" | "chat";
   token?: string;
+  device?: DeviceType;
   text?: string;
   audio?: string;
   language?: "en" | "bn" | "hi";
   history?: HistoryItem[];
+};
+
+// Device value valid কি না পরীক্ষা করি।
+const isDevice = (value: unknown): value is DeviceType =>
+  value === "web" || value === "linux" || value === "electron" || value === "android";
+
+// Connected device count terminal-এ দেখাই।
+const logConnectedDevices = () => {
+  const counts: Record<DeviceType, number> = { web: 0, linux: 0, electron: 0, android: 0 };
+  for (const client of connectedDevices.values()) counts[client.device]++;
+  console.log("[Connected devices]", counts);
 };
 
 // WebSocket server তৈরি এবং event handle করি।
@@ -43,17 +66,22 @@ export const setupWebSocket = (server: Server) => {
       try {
         const data = JSON.parse(raw.toString()) as ClientMessage;
 
-        // প্রথম message-এ token যাচাই করি।
+        // প্রথম message-এ token এবং device যাচাই করি।
         if (!authenticated) {
-          if (data.type !== "auth" || data.token !== env.ASSISTANT_TOKEN) {
-            send({ type: "error", error: "Unauthorized request." });
+          if (data.type !== "auth" || data.token !== env.ASSISTANT_TOKEN || !isDevice(data.device)) {
+            send({ type: "error", error: "Unauthorized request or invalid device." });
             socket.close(1008, "Unauthorized");
             return;
           }
+
+          // Authentication সফল হলে socket এবং device Map-এ রাখি।
           authenticated = true;
           clearTimeout(authTimer);
-          send({ type: "ready" });
-          console.log("[WebSocket] Client connected.");
+          connectedDevices.set(socket, { device: data.device, connectedAt: new Date() });
+
+          console.log(`[WebSocket] ${data.device} connected.`);
+          logConnectedDevices();
+          send({ type: "ready", device: data.device });
           return;
         }
 
@@ -75,7 +103,6 @@ export const setupWebSocket = (server: Server) => {
         // Empty বা অতিরিক্ত বড় message reject করি।
         if (!transcript || transcript.length > 5000) {
           send({ type: "error", error: "Please send a clear voice recording or text message." });
-          busy = false;
           return;
         }
 
@@ -110,11 +137,18 @@ export const setupWebSocket = (server: Server) => {
       }
     });
 
+    // Client disconnect হলে Map থেকে device মুছে ফেলি।
     socket.on("close", () => {
       clearTimeout(authTimer);
-      console.log("[WebSocket] Client disconnected.");
+      const client = connectedDevices.get(socket);
+      if (client) {
+        connectedDevices.delete(socket);
+        console.log(`[WebSocket] ${client.device} disconnected.`);
+        logConnectedDevices();
+      }
     });
 
+    // Socket error log করি।
     socket.on("error", (error) => {
       console.error("[WebSocket error]", error);
     });

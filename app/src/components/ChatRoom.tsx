@@ -73,9 +73,10 @@ const ChatRoom: React.FC<Props> = ({ onClose, messages, isThinking, onSend, onCo
             type="text"
             placeholder={computerMode ? "Tell Siya what to do on your screen..." : "Write a message..."}
             value={text}
+            disabled={isComputerRunning}
             onChange={(event) => setText(event.target.value)}
           />
-          <button type="submit" title="Send">Send</button>
+          <button type="submit" title="Send" disabled={isComputerRunning}>Send</button>
         </form>
       </div>
     </>

@@ -23,7 +23,6 @@ const APPS = {
   spotify: 'spotify',
   gimp: 'gimp',
   libreoffice: 'libreoffice',
-  'google chrome': 'google-chrome',
   'file manager': 'nautilus'
 };
 

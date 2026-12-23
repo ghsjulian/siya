@@ -28,6 +28,7 @@ export const transcribeAudio = async (audio: string): Promise<string> => {
 export const generateAIResponse = async (
   message: string,
   language: "en" | "bn" | "hi",
+  history: { role: "user" | "model"; text: string }[] = [],
 ): Promise<string> => {
   // Selected language-এর instruction তৈরি করি।
   const languageName = language === "bn" ? "Bengali" : language === "hi" ? "Hindi" : "English";
@@ -35,12 +36,12 @@ export const generateAIResponse = async (
   // User-এর message Gemini-তে পাঠাই।
   const result = await gemini.models.generateContent({
     model: env.MODEL,
-    contents: [{
-      role: "user",
-      parts: [{
-        text: `You are Siya, a friendly and helpful voice conversation assistant. Reply naturally and briefly. Use ${languageName}. Do not mention desktop automation or tools. User: ${message}`,
-      }],
-    }],
+    contents: [
+      // আগের user এবং assistant message Gemini-কে দিই।
+      ...history.map((item) => ({ role: item.role, parts: [{ text: item.text }] })),
+      // বর্তমান user message conversation-এর শেষে যোগ করি।
+      { role: "user", parts: [{ text: `You are Siya, a friendly voice conversation assistant. Reply naturally and briefly in ${languageName}. Do not mention desktop automation or tools. User: ${message}` }] },
+    ],
   });
 
   // AI answer খালি হলে error দিই।

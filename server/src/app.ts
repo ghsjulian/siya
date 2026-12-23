@@ -39,6 +39,7 @@ app.post("/api/chat", async (request: Request, response: Response) => {
       text?: string;
       audio?: string;
       language?: "en" | "bn" | "hi";
+      history?: { role: "user" | "model"; text: string }[];
     };
 
     // Voice থাকলে আগে speech-to-text করি, নাহলে text ব্যবহার করি।
@@ -61,7 +62,12 @@ app.post("/api/chat", async (request: Request, response: Response) => {
     console.log("[User said]", transcript);
 
     // User-এর message Gemini-তে পাঠিয়ে answer তৈরি করি।
-    const answer = await generateAIResponse(transcript, language || "en");
+    // আগের কথাগুলো থেকে শুধু শেষ ২০টি message conversation context হিসেবে নিই।
+    const history = Array.isArray(request.body.history)
+      ? request.body.history.filter((item) => (item.role === "user" || item.role === "model") && typeof item.text === "string").slice(-20)
+      : [];
+    // আগের conversation সহ নতুন message Gemini-তে পাঠাই।
+    const answer = await generateAIResponse(transcript, language || "en", history);
 
     // Assistant-এর answer server terminal-এ log করি।
     console.log("[Siya replied]", answer);

@@ -83,7 +83,7 @@ const App: React.FC = () => {
           "Content-Type": "application/json",
           "Authorization": "Bearer " + API_TOKEN,
         },
-        body: JSON.stringify({ ...data, language }),
+        body: JSON.stringify({ ...data, language, history: messages.map((message) => ({ role: message.from === "me" ? "user" : "model", text: message.text })) }),
       });
 
       // Server error হলে message দেখাই।

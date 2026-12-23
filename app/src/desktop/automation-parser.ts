@@ -21,7 +21,7 @@ export function parseAutomationCommand(input: string): AutomationAction | null {
   if (move) return { type: 'move_mouse', x: Number(move[1]), y: Number(move[2]) };
 
   // Drag from one screen point to another (for selecting text or moving items).
-  const drag = lower.match(/(?:select|drag) (?:text )?from\\s+(\\d{1,5})[, ]+(\\d{1,5})\\s+to\\s+(\\d{1,5})[, ]+(\\d{1,5})/);
+  const drag = lower.match(/(?:select|drag) (?:text )?from\s+(\d{1,5})[, ]+(\d{1,5})\s+to\s+(\d{1,5})[, ]+(\d{1,5})/);
   if (drag) return { type: 'drag_mouse', fromX: Number(drag[1]), fromY: Number(drag[2]), toX: Number(drag[3]), toY: Number(drag[4]) };
   if (/double click/.test(lower)) return { type: 'click', double: true };
   if (/right click/.test(lower)) return { type: 'click', button: 'right' };

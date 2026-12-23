@@ -8,7 +8,7 @@ const gemini = new GoogleGenAI({
 });
 
 // System instructions.
-const SYSTEM_PROMPT = `
+export const SYSTEM_PROMPT = `
 You are Siya, Ghs Julian's (Julian) devoted, sharp, and deeply affectionate girlfriend and personal voice partner.
 Current date context: December 2026.
 

@@ -1,68 +1,55 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Avatar from "./components/Avatar";
 import "./styles/app-ui.css";
 import useApp from "./hooks/useApp";
 import ChatRoom from "./components/ChatRoom";
 import useRecording from "./hooks/useRecording";
-import { useEmotion } from "./emotions";
+import { useEmotion, type ExpressionName } from "./emotions";
 import useSocket from "./hooks/useSocket";
 
 const App: React.FC = () => {
-  const [blob, setBlob] = useState<Blob | null>(null);
-  const { isChat, toggleChat, setModelStatus } = useApp();
-  // express("name", "optional sentence", { audioUrl, keep }) - see src/emotions
-  const { expression, express, stop, isMuted, toggleMute, getMouth } =
-    useEmotion();
-  const { startSpeaking, stopSpeaking, isSpeaking, isRecording } =
-    useRecording();
+  const [blob, setBlob] = useState<Blob | null>(null); // shesh recording
+  const { isChat, toggleChat, setModelStatus } = useApp(); // chat khola/bondho
+  const { expression, express, stop } = useEmotion(); // Siya'r pose ar face
+  const { startSpeaking, stopSpeaking, isSpeaking, isRecording, error } =
+    useRecording(); // mic
+
   const socket = useSocket({
-    onSentence: (text) => console.log("Siya:", text),
-    onDone: () => console.log("done"),
-    onError: (message) => console.warn(message),
+    // server je mood pathay sei expression (lekha "" = browser voice bondho)
+    onExpression: (name) => express(name, "", { keep: true }),
+    onIdle: stop, // kotha sesh hole default pose
+    onError: (message) => {
+      console.warn(message);
+      express("confused", ""); // bujhte pare ni
+    },
   });
 
-  // ---------- SOCKET: receive (server -> app) ----------
-  // Server URL: ws://localhost:3000/ws/assistant
-  // Uncomment when your socket `ws` is ready:
-  //
-  // ws.onmessage = (event) => {
-  //   const { type, data } = JSON.parse(event.data);
-  //   if (type === "assistant:thinking") express("thinking", "", { keep: true });
-  //   if (type === "assistant:response") answer = data.answer; // keep the text
-  //   if (type === "assistant:audio") {
-  //     // Siya speaks with the server voice, lips follow the text
-  //     express("talking", answer, {
-  //       audioUrl: `http://localhost:3000${data.audioUrl}`,
-  //     });
-  //   }
-  //   if (type === "assistant:error") express("confused");
-  // };
+  // recording shonar jonno link (purono link memory theke muche jay)
+  const blobUrl = useMemo(() => (blob ? URL.createObjectURL(blob) : ""), [blob]);
+  useEffect(() => () => URL.revokeObjectURL(blobUrl), [blobUrl]);
 
-  // Start / stop recording
+  // test: browser console e likhun  express("dance")
+  useEffect(() => {
+    if (import.meta.env.DEV) {
+      Object.assign(window, {
+        express: (name: ExpressionName, sentence?: string) => express(name, sentence),
+      });
+    }
+  }, [express]);
+
+  // Speak button: ek click e shuru, abar click e pathano
   const handleClick = async () => {
     if (!isRecording) {
-      stop(); // Siya stops talking while you talk
+      socket.bargeIn(); // apni bolar somoy Siya chup
+      stop();
       if (await startSpeaking()) express("listening", "", { keep: true });
       return;
     }
-    const data = await stopSpeaking();
+    const data = await stopSpeaking(); // recording bondho
     if (!data) return;
-    setBlob(data?.blob);
-    socket.sendSpeech(data.blob);
-    express("thinking", "");
-
-    console.log("Audio Data - ", data);
-
-    // ---------- SOCKET: send (app -> server) ----------
-    // 1) Text works with the server now:
-    //    ws.send(JSON.stringify({ type: "assistant:message", message: text }));
-    //
-    // 2) Voice (data.blob). The server does NOT accept audio yet: it only
-    //    reads JSON text and limits a message to 10 KB. After you add audio
-    //    support there, send it like this:
-    //    const { blob, ...meta } = data;
-    //    ws.send(JSON.stringify({ type: "speech", ...meta })); // info
-    //    ws.send(blob); // audio
+    setBlob(data.blob);
+    express("thinking", "", { keep: true }); // vabche
+    if (!(await socket.sendSpeech(data.blob))) stop(); // server e pathano
   };
 
   return (
@@ -73,7 +60,7 @@ const App: React.FC = () => {
           isListening={isRecording}
           onModelStatus={setModelStatus}
           smileIntensity={0.5}
-          getMouth={getMouth}
+          getMouth={socket.getMouth}
           enableLipSync
           enableBlinking
           enableEyeGaze
@@ -81,7 +68,7 @@ const App: React.FC = () => {
         <div className="controls">
           <button
             onClick={handleClick}
-            title="Start talking with siya"
+            title={error ?? "Start talking with siya"}
             type="button"
             className={`mic-btn ${isRecording && "active"}`}
           >
@@ -110,11 +97,11 @@ const App: React.FC = () => {
             <span>{isSpeaking ? "Speaking" : "Speak"}</span>
           </button>
           <button
-            onClick={toggleMute}
-            title={isMuted ? "Unmute siya" : "Mute siya"}
-            aria-pressed={isMuted}
+            onClick={socket.toggleMute}
+            title={socket.isMuted ? "Unmute siya" : "Mute siya"}
+            aria-pressed={socket.isMuted}
             type="button"
-            className={`mic-btn ${isMuted ? "active" : ""}`}
+            className={`mic-btn ${socket.isMuted ? "active" : ""}`}
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -159,12 +146,17 @@ const App: React.FC = () => {
             </svg>
             <span>Start Chat</span>
           </button>
-          {blob && <audio controls src={URL.createObjectURL(blob)} />}
+          {blob && <audio controls src={blobUrl} />}
         </div>
       </section>
       {isChat && (
         <section className={`right-section ${isChat && "active"}`}>
-          <ChatRoom onClose={toggleChat} />
+          <ChatRoom
+            onClose={toggleChat}
+            messages={socket.messages}
+            isThinking={socket.isThinking}
+            onSend={socket.sendText}
+          />
         </section>
       )}
     </main>

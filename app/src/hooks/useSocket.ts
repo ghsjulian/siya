@@ -1,221 +1,267 @@
-// app/src/hooks/useSocket.ts
-//
-// app/.env.local e:  VITE_ASSISTANT_TOKEN=<server er ASSISTANT_TOKEN>
-//
-// Use:
-//   const socket = useSocket({
-//     onSentence: (text) => console.log("Siya:", text),
-//     onDone: () => console.log("done"),
-//     onError: (message) => console.warn(message),
-//   });
-//   socket.sendText("hello");          // text pathano
-//   socket.sendSpeech(data.blob);      // stopSpeaking() er audio pathano
-//   socket.bargeIn();                  // Siya ke thamano
-//   <Avatar getMouth={socket.getMouth} ... />   // lips match
-//
-// Note: browser e page a ekbar click na korle sound bajbe na.
+// Server er sathe shob kotha-barta ei hook e hoy.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { shapeAt, toLipSteps, totalMs, type LipStep } from "../emotions/lipSync";
+import type { ExpressionName } from "../emotions";
+import { toWav } from "./toWav";
 
-const SOCKET_URL = import.meta.env.SOCKET_URL || "ws://localhost:3000/ws/assistant";
-const SAMPLE_RATE = 24000;
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || "ws://localhost:3000/ws/assistant"; // server thikana
+const TOKEN = import.meta.env.VITE_ASSISTANT_TOKEN ?? ""; // app/.env.local theke
+
+export interface ChatMessage {
+  id: number;
+  from: "me" | "siya"; // ke bolche
+  text: string;
+  time: string;
+}
 
 export interface SocketHandlers {
-    onChunk?: (text: string) => void; // reply text, ektu ektu kore
-    onSentence?: (text: string) => void; // ei line ta ekhon bola hobe
-    onDone?: (audioFile?: string) => void; // server er kaj sesh (voice tokhono bajte pare)
-    onError?: (message: string) => void;
+  onExpression?: (name: ExpressionName) => void; // Siya'r mood
+  onIdle?: () => void; // kotha bola sesh
+  onError?: (message: string) => void; // somossa
 }
 
 interface Line {
-    steps: LipStep[];
-    start: number; // AudioContext time
-    duration: number; // seconds
+  steps: LipStep[]; // thot er shape
+  start: number; // kokhon bajbe
+  duration: number; // koto second
 }
 
 const useSocket = (handlers: SocketHandlers = {}) => {
-    const [isConnected, setConnected] = useState(false);
-    const [isPlaying, setPlaying] = useState(false);
-    const [isMuted, setMuted] = useState(false);
+  const [isConnected, setConnected] = useState(false); // server connect ache?
+  const [isThinking, setThinking] = useState(false); // uttor er opekkha
+  const [isMuted, setMuted] = useState(false); // sound bondho?
+  const [messages, setMessages] = useState<ChatMessage[]>([]); // chat er shob message
 
-    const handlersRef = useRef(handlers);
-    useEffect(() => {
-        handlersRef.current = handlers;
+  const handlersRef = useRef(handlers); // shobcheye notun handler
+  useEffect(() => {
+    handlersRef.current = handlers;
+  });
+
+  const wsRef = useRef<WebSocket | null>(null); // socket
+  const ctxRef = useRef<AudioContext | null>(null); // audio engine
+  const gainRef = useRef<GainNode | null>(null); // volume
+  const mutedRef = useRef(false);
+  const sourcesRef = useRef(new Set<AudioBufferSourceNode>()); // je audio gulo bajche
+  const linesRef = useRef<Line[]>([]); // lip sync er timing
+  const endRef = useRef(0); // porer audio kokhon shuru
+  const textRef = useRef(""); // je line er voice asche
+  const replyingRef = useRef(false); // server ekhono reply dicche?
+  const replyIdRef = useRef<number | null>(null); // cholti Siya bubble
+  const ignoreRef = useRef(false); // thamanor por purono data baad
+  const greetedRef = useRef(false); // "Namastei" ekbar e
+  const turnRef = useRef(0); // voice pathanor majhe thamano dhora
+
+  // chat e notun message
+  const addMessage = useCallback((from: ChatMessage["from"], text: string) => {
+    const id = Date.now() + Math.random(); // alada id
+    const time = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    setMessages((list) => [...list, { id, from, text, time }]);
+    return id;
+  }, []);
+
+  // audio engine (ekbar e toiri hoy)
+  const getContext = useCallback(() => {
+    if (!ctxRef.current) {
+      ctxRef.current = new AudioContext();
+      gainRef.current = ctxRef.current.createGain();
+      gainRef.current.gain.value = mutedRef.current ? 0 : 1;
+      gainRef.current.connect(ctxRef.current.destination); // speaker e jora
+    }
+    void ctxRef.current.resume(); // browser bondho rakhle chalu
+    return ctxRef.current;
+  }, []);
+
+  // shob audio thamao
+  const stopAudio = useCallback(() => {
+    sourcesRef.current.forEach((source) => {
+      source.onended = null;
+      source.stop();
     });
+    sourcesRef.current.clear();
+    linesRef.current = [];
+    endRef.current = 0;
+  }, []);
 
-    const wsRef = useRef<WebSocket | null>(null);
-    const ctxRef = useRef<AudioContext | null>(null);
-    const gainRef = useRef<GainNode | null>(null);
-    const mutedRef = useRef(false);
-    const sourcesRef = useRef(new Set<AudioBufferSourceNode>());
-    const linesRef = useRef<Line[]>([]);
-    const endRef = useRef(0); // porer audio kokhon shuru hobe
-    const textRef = useRef(""); // je sentence er audio asche
-    const ignoreRef = useRef(false); // barge_in er porer purono data baad
+  // reply ar audio duitai sesh hole janao
+  const checkIdle = useCallback(() => {
+    if (!replyingRef.current && !sourcesRef.current.size) handlersRef.current.onIdle?.();
+  }, []);
 
-    const getContext = useCallback(() => {
-        if (!ctxRef.current) {
-            const ctx = new AudioContext();
-            const gain = ctx.createGain();
-            gain.gain.value = mutedRef.current ? 0 : 1;
-            gain.connect(ctx.destination);
-            ctxRef.current = ctx;
-            gainRef.current = gain;
-        }
-        void ctxRef.current.resume();
-        return ctxRef.current;
-    }, []);
+  // server er voice bajano (PCM 16-bit, 24kHz)
+  const play = useCallback((bytes: ArrayBuffer) => {
+    const pcm = new Int16Array(bytes, 0, Math.floor(bytes.byteLength / 2));
+    if (!pcm.length) return;
 
-    const stopAudio = useCallback(() => {
-        sourcesRef.current.forEach((source) => {
-            source.onended = null;
-            source.stop();
-        });
-        sourcesRef.current.clear();
-        linesRef.current = [];
-        endRef.current = 0;
-        setPlaying(false);
-    }, []);
+    const ctx = getContext();
+    const buffer = ctx.createBuffer(1, pcm.length, 24000); // mono
+    buffer.getChannelData(0).set(Float32Array.from(pcm, (v) => v / 32768)); // -1 theke 1
 
-    // Server theke asha PCM bajano
-    const play = useCallback(
-        (bytes: ArrayBuffer) => {
-            const pcm = new Int16Array(bytes, 0, Math.floor(bytes.byteLength / 2));
-            if (!pcm.length) return;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(gainRef.current!);
 
-            const ctx = getContext();
-            const buffer = ctx.createBuffer(1, pcm.length, SAMPLE_RATE);
-            const channel = buffer.getChannelData(0);
-            for (let i = 0; i < pcm.length; i++) channel[i] = pcm[i]! / 32768;
+    const start = Math.max(ctx.currentTime + 0.05, endRef.current); // ager line er por
+    endRef.current = start + buffer.duration;
+    linesRef.current.push({ steps: toLipSteps(textRef.current), start, duration: buffer.duration });
 
-            const source = ctx.createBufferSource();
-            source.buffer = buffer;
-            source.connect(gainRef.current!);
+    source.onended = () => {
+      sourcesRef.current.delete(source);
+      checkIdle();
+    };
+    sourcesRef.current.add(source);
+    source.start(start);
+  }, [getContext, checkIdle]);
 
-            const start = Math.max(ctx.currentTime + 0.05, endRef.current);
-            endRef.current = start + buffer.duration;
-            linesRef.current.push({ steps: toLipSteps(textRef.current), start, duration: buffer.duration });
+  // ---------- RECEIVE: server -> app ----------
+  useEffect(() => {
+    let closed = false;
+    let retry = 0;
 
-            source.onended = () => {
-                sourcesRef.current.delete(source);
-                if (!sourcesRef.current.size) setPlaying(false);
-            };
-            sourcesRef.current.add(source);
-            source.start(start);
-            setPlaying(true);
-        },
-        [getContext],
-    );
-
-    useEffect(() => {
-        let closed = false;
-        let retry = 0;
-
-        const connect = () => {
-            const token = encodeURIComponent(import.meta.env.VITE_ASSISTANT_TOKEN ?? "");
-            const ws = new WebSocket(`${SOCKET_URL}?token=${token}`);
-            ws.binaryType = "arraybuffer";
-            wsRef.current = ws;
-
-            ws.onopen = () => {
-                ignoreRef.current = false;
-                setConnected(true);
-            };
-
-            // ---------- RECEIVE (server -> app) ----------
-            ws.onmessage = (event: MessageEvent<string | ArrayBuffer>) => {
-                if (typeof event.data !== "string") {
-                    if (!ignoreRef.current) play(event.data); // voice
-                    return;
-                }
-                const msg = JSON.parse(event.data);
-                if (msg.type === "cancelled") ignoreRef.current = false;
-                if (ignoreRef.current) return;
-
-                if (msg.type === "chunk") handlersRef.current.onChunk?.(msg.text);
-                if (msg.type === "sentence") {
-                    textRef.current = msg.text;
-                    handlersRef.current.onSentence?.(msg.text);
-                }
-                if (msg.type === "done") handlersRef.current.onDone?.(msg.audioFile);
-                if (msg.type === "error") handlersRef.current.onError?.(msg.message);
-            };
-
-            ws.onclose = () => {
-                setConnected(false);
-                if (!closed) retry = window.setTimeout(connect, 3000); // abar connect
-            };
-        };
-        connect();
-
-        // prothom click e audio chalu kora (browser rule)
-        const unlock = () => void getContext();
-        window.addEventListener("pointerdown", unlock, { once: true });
-
-        return () => {
-            closed = true;
-            window.clearTimeout(retry);
-            window.removeEventListener("pointerdown", unlock);
-            wsRef.current?.close();
-            stopAudio();
-        };
-    }, [play, stopAudio, getContext]);
-
-    // ---------- SEND (app -> server) ----------
-    const openSocket = () => {
-        const ws = wsRef.current;
-        if (ws?.readyState === WebSocket.OPEN) return ws;
-        handlersRef.current.onError?.("Server is not connected");
-        return null;
+    const endReply = () => {
+      replyingRef.current = false;
+      replyIdRef.current = null;
+      setThinking(false);
     };
 
-    /** Siya'r kotha thamano. */
-    const bargeIn = useCallback(() => {
-        stopAudio();
-        ignoreRef.current = true;
-        if (wsRef.current?.readyState === WebSocket.OPEN) {
-            wsRef.current.send(JSON.stringify({ type: "barge_in" }));
+    const connect = () => {
+      const ws = new WebSocket(`${SOCKET_URL}?token=${encodeURIComponent(TOKEN)}`);
+      ws.binaryType = "arraybuffer"; // audio ArrayBuffer hisebe asbe
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        ignoreRef.current = false;
+        setConnected(true);
+        if (!greetedRef.current) {
+          greetedRef.current = true;
+          replyingRef.current = true;
+          ws.send(JSON.stringify({ type: "greet" })); // Siya "Namastei" bolbe
         }
-    }, [stopAudio]);
+      };
 
-    // notun message pathanor age ager reply thamay
-    const sendAfterBarge = (task: (ws: WebSocket) => void) => {
-        const ws = openSocket();
-        if (!ws) return false;
-        bargeIn(); // "cancelled" asha porjonto purono data ignore hoy
-        getContext();
-        task(ws);
-        return true;
+      ws.onmessage = (event: MessageEvent<string | ArrayBuffer>) => {
+        if (typeof event.data !== "string") { // voice
+          if (!ignoreRef.current) play(event.data);
+          return;
+        }
+        const msg = JSON.parse(event.data);
+        if (msg.type === "cancelled") ignoreRef.current = false; // ekhon theke notun data
+        if (ignoreRef.current) return;
+
+        if (msg.type === "user") addMessage("me", msg.text); // apnar voice er lekha
+        if (msg.type === "expression") handlersRef.current.onExpression?.(msg.name);
+        if (msg.type === "sentence") textRef.current = msg.text; // porer voice er lekha
+        if (msg.type === "chunk") { // reply er lekha jora deya
+          setThinking(false);
+          if (replyIdRef.current === null) {
+            replyIdRef.current = addMessage("siya", msg.text);
+          } else {
+            const id = replyIdRef.current;
+            setMessages((list) => list.map((m) => (m.id === id ? { ...m, text: m.text + msg.text } : m)));
+          }
+        }
+        if (msg.type === "done") {
+          endReply();
+          checkIdle();
+        }
+        if (msg.type === "error") {
+          endReply();
+          handlersRef.current.onError?.(msg.message);
+          addMessage("siya", msg.message);
+        }
+      };
+
+      ws.onclose = () => {
+        setConnected(false);
+        endReply();
+        if (!closed) retry = window.setTimeout(connect, 3000); // 3s por abar chesta
+      };
     };
+    connect();
 
-    const sendText = (text: string) =>
-        sendAfterBarge((ws) => ws.send(JSON.stringify({ type: "chat", text })));
+    const unlock = () => void getContext(); // prothom click e sound chalu (browser rule)
+    window.addEventListener("pointerdown", unlock, { once: true });
 
-    const sendSpeech = (blob: Blob) =>
-        sendAfterBarge((ws) => {
-            ws.send(JSON.stringify({ type: "speech", mimeType: blob.type })); // info
-            ws.send(blob); // audio
-        });
+    return () => { // page bondho hole shob porishkar
+      closed = true;
+      window.clearTimeout(retry);
+      window.removeEventListener("pointerdown", unlock);
+      wsRef.current?.close();
+      stopAudio();
+    };
+  }, [addMessage, checkIdle, getContext, play, stopAudio]);
 
-    const toggleMute = useCallback(() => {
-        const muted = !mutedRef.current;
-        mutedRef.current = muted;
-        setMuted(muted);
-        if (gainRef.current) gainRef.current.gain.value = muted ? 0 : 1;
-    }, []);
+  // ---------- SEND: app -> server ----------
 
-    /** Avatar er getMouth prop e din. */
-    const getMouth = useCallback(() => {
-        const ctx = ctxRef.current;
-        if (!ctx) return null;
-        const now = ctx.currentTime;
-        const line = linesRef.current.find((l) => now >= l.start && now < l.start + l.duration);
-        if (!line) return null;
-        const scale = totalMs(line.steps) / (line.duration * 1000);
-        return shapeAt(line.steps, (now - line.start) * 1000 * scale);
-    }, []);
+  /** Siya ke thamano */
+  const bargeIn = useCallback(() => {
+    turnRef.current++;
+    stopAudio();
+    replyingRef.current = false;
+    replyIdRef.current = null;
+    setThinking(false);
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      ignoreRef.current = true; // "cancelled" asha porjonto
+      wsRef.current.send(JSON.stringify({ type: "barge_in" }));
+    }
+  }, [stopAudio]);
 
-    return { isConnected, isPlaying, isMuted, sendText, sendSpeech, bargeIn, toggleMute, getMouth };
+  // connect thakle pathanor jonno ready kora
+  const prepare = () => {
+    if (wsRef.current?.readyState !== WebSocket.OPEN) {
+      const message = "Server connect nei. Server cholche kina ar token thik kina dekhun.";
+      handlersRef.current.onError?.(message);
+      addMessage("siya", message);
+      return false;
+    }
+    bargeIn(); // ager kotha thamao
+    getContext();
+    replyingRef.current = true;
+    setThinking(true);
+    return true;
+  };
+
+  /** lekha pathano */
+  const sendText = (text: string) => {
+    if (!text.trim() || !prepare()) return false;
+    addMessage("me", text.trim()); // nijer bubble
+    wsRef.current!.send(JSON.stringify({ type: "chat", text: text.trim() }));
+    return true;
+  };
+
+  /** voice pathano */
+  const sendSpeech = async (blob: Blob) => {
+    if (!prepare()) return false;
+    const turn = turnRef.current;
+    try {
+      const wav = await toWav(blob); // webm -> wav
+      if (turn === turnRef.current) wsRef.current?.send(wav); // majhe thamale pathabe na
+      return true;
+    } catch (error) {
+      console.error(error);
+      replyingRef.current = false;
+      setThinking(false);
+      handlersRef.current.onError?.("Recording porte parlam na, abar bolun.");
+      return false;
+    }
+  };
+
+  /** sound on/off */
+  const toggleMute = useCallback(() => {
+    mutedRef.current = !mutedRef.current;
+    setMuted(mutedRef.current);
+    if (gainRef.current) gainRef.current.gain.value = mutedRef.current ? 0 : 1;
+  }, []);
+
+  /** Avatar proti frame e eta theke thot er shape ney */
+  const getMouth = useCallback(() => {
+    const now = ctxRef.current?.currentTime ?? 0;
+    const line = linesRef.current.find((l) => now >= l.start && now < l.start + l.duration);
+    if (!line) return null; // chup
+    const scale = totalMs(line.steps) / (line.duration * 1000); // lekha ar voice er length milano
+    return shapeAt(line.steps, (now - line.start) * 1000 * scale);
+  }, []);
+
+  return { isConnected, isThinking, isMuted, messages, sendText, sendSpeech, bargeIn, toggleMute, getMouth };
 };
 
 export default useSocket;

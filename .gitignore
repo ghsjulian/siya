@@ -79,3 +79,4 @@ mongo-data/
 .cache/
 .vercel
 .env*
+!.env.example

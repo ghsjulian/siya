@@ -1,81 +1,51 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Header from "./Header";
 import "../styles/chat-room.css";
+import type { ChatMessage } from "../hooks/useSocket";
 
-const ChatRoom: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+interface Props {
+  onClose: () => void; // chat bondho
+  messages: ChatMessage[]; // shob message
+  isThinking: boolean; // Siya vabche
+  onSend: (text: string) => boolean; // message pathano
+}
+
+const ChatRoom: React.FC<Props> = ({ onClose, messages, isThinking, onSend }) => {
+  const [text, setText] = useState(""); // input e ja lekha
+  const endRef = useRef<HTMLDivElement>(null); // list er shesh
+
+  // notun message ele niche scroll
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "nearest" });
+  }, [messages, isThinking]);
+
+  // Enter ba send button
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault(); // page reload bondho
+    if (onSend(text)) setText(""); // pathano gele input khali
+  };
+
   return (
     <>
       <Header title="Chating With Siya" onClose={onClose} />
       <div className="chat-room">
         <div className="chat-section">
-          <div className="chat-bubble chat-bubble--left">
-            <p className="chat-text">
-              Hey! API integration ta ki complete hoyeche?
-            </p>
-            <span className="chat-time">10:06 PM</span>
-          </div>
-
-          <div className="chat-bubble chat-bubble--right">
-            <p className="chat-text">
-              Hae, socket events test korchi. Almost done!
-            </p>
-            <span className="chat-time">10:07 PM</span>
-          </div>
-          <div className="chat-bubble chat-bubble--left">
-            <p className="chat-text">
-              Hey! API integration ta ki complete hoyeche?
-            </p>
-            <span className="chat-time">10:06 PM</span>
-          </div>
-
-          <div className="chat-bubble chat-bubble--right">
-            <p className="chat-text">
-              Hae, socket events test korchi. Almost done!
-            </p>
-            <span className="chat-time">10:07 PM</span>
-          </div>
-          <div className="chat-bubble chat-bubble--left">
-            <p className="chat-text">
-              Hey! API integration ta ki complete hoyeche?
-            </p>
-            <span className="chat-time">10:06 PM</span>
-          </div>
-
-          <div className="chat-bubble chat-bubble--right">
-            <p className="chat-text">
-              Hae, socket events test korchi. Almost done!
-            </p>
-            <span className="chat-time">10:07 PM</span>
-          </div>
-          <div className="chat-bubble chat-bubble--left">
-            <p className="chat-text">
-              Hey! API integration ta ki complete hoyeche?
-            </p>
-            <span className="chat-time">10:06 PM</span>
-          </div>
-
-          <div className="chat-bubble chat-bubble--right">
-            <p className="chat-text">
-              Hae, socket events test korchi. Almost done!
-            </p>
-            <span className="chat-time">10:07 PM</span>
-          </div>
-          <div className="chat-bubble chat-bubble--left">
-            <p className="chat-text">
-              Hey! API integration ta ki complete hoyeche?
-            </p>
-            <span className="chat-time">10:06 PM</span>
-          </div>
-
-          <div className="chat-bubble chat-bubble--right">
-            <p className="chat-text">
-              Hae, socket events test korchi. Almost done!
-            </p>
-            <span className="chat-time">10:07 PM</span>
-          </div>
+          {messages.map((m) => (
+            // nijer message dane, Siya'r message baame
+            <div key={m.id} className={`chat-bubble chat-bubble--${m.from === "me" ? "right" : "left"}`}>
+              <p className="chat-text">{m.text}</p>
+              <span className="chat-time">{m.time}</span>
+            </div>
+          ))}
+          {isThinking && (
+            <div className="chat-bubble chat-bubble--left">
+              <p className="chat-text">...</p>
+            </div>
+          )}
+          <div ref={endRef} />
         </div>
-        <div className="chat-input">
-          <button>
+        <form className="chat-input" onSubmit={handleSubmit}>
+          <button type="button">
             <svg
               xmlns="http://www.w3.org/2000/svg"
               width="24"
@@ -93,8 +63,13 @@ const ChatRoom: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               <path d="M12 8v8" />
             </svg>
           </button>
-          <input type="text" placeholder="Share your thoughts..." />
-          <button>
+          <input
+            type="text"
+            placeholder="Share your thoughts..."
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <button type="submit" title="Send">
             <svg
               xmlns="http://www.w3.org/2000/svg"
               width="24"
@@ -111,7 +86,7 @@ const ChatRoom: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               <path d="M3.1 5.43a1 1 0 0 1 1.28-1.35l17 7a1 1 0 0 1 0 1.84l-17 7a1 1 0 0 1-1.28-1.35l2.5-5.28a3 3 0 0 0 0-2.58z" />
             </svg>
           </button>
-        </div>
+        </form>
       </div>
     </>
   );

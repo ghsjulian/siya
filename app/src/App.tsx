@@ -210,6 +210,13 @@ const App: React.FC = () => {
         <section className="right-section active">
           <ChatRoom
             onClose={toggleChat}
+            computerStatus={computer.status}
+            isComputerRunning={computer.isRunning}
+            onStopComputer={computer.stopTask}
+            onComputerTask={(task) => {
+              addMessage("me", "Computer task: " + task);
+              void computer.runTask(task);
+            }}
             messages={messages}
             isThinking={isThinking}
             onSend={(text) => {

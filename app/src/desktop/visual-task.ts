@@ -6,7 +6,9 @@ export async function askSiyaForVisualAction(
   screenshotBase64: string,
   history: string[],
 ): Promise<VisualPlan> {
-  const response = await fetch(import.meta.env.VITE_VISUAL_API_URL || "http://localhost:3000/visual/plan", {
+  const socketUrl = import.meta.env.VITE_WS_URL || "ws://localhost:3000/ws";
+  const apiBase = import.meta.env.VITE_VISUAL_API_URL || socketUrl.replace(/^ws/, "http").replace(/\\/ws.*$/, "");
+  const response = await fetch(apiBase + "/visual/plan", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

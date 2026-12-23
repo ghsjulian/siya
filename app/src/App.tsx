@@ -38,7 +38,7 @@ const App: React.FC = () => {
   // Chat এবং avatar state নিই।
   const { isChat, toggleChat, modelStatus, setModelStatus } = useApp();
   // Avatar emotion এবং speech control নিই।
-  const { expression, express, stop, isMuted, toggleMute, getMouth } =
+  const { expression, express, stop, isMuted, isSpeaking, toggleMute, getMouth } =
     useEmotion();
   // Chat message list রাখি।
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -118,7 +118,7 @@ const App: React.FC = () => {
 
   // Microphone hook-এর event handler তৈরি করি।
   const voice = useVoice({
-    isSiyaTalking: () => false,
+    isSiyaTalking: () => isSpeaking,
     onSpeechStart: () => express("listening", "", { keep: true }),
     onSpeechEnd: (wav) => {
       void sendRequest({ audio: toBase64(wav) });

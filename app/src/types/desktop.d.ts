@@ -7,7 +7,7 @@ export type DesktopCommand =
   | { type: 'open_calculator' };
 
 export interface DesktopTaskResult { success: boolean; message: string; }
-export interface ScreenCapture { mimeType: 'image/jpeg'; data: string; width: number; height: number; }
+export interface ScreenCapture { mimeType: 'image/jpeg'; data: string; width: number; height: number; screenWidth: number; screenHeight: number; }
 export interface VisualPlan { explanation: string; actions: AutomationAction[]; }
 
 // Human-like desktop automation action types.

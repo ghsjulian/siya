@@ -44,4 +44,4 @@ Never pass raw user/Gemini text to `exec()`, `sh -c`, or a shell command. Use `s
 
 ## Current platform boundary
 
-Mouse and keyboard injection currently uses `xdotool` on X11/Xorg. Wayland blocks unrestricted global input injection; the engine reports this rather than claiming success. A Wayland-specific adapter can be added as another module later.
+Mouse and keyboard injection uses `ydotool` on Wayland and `xdotool` on X11/Xorg. On Wayland, install and start the per-user `ydotoold` service; follow `WAYLAND_SETUP.md`. Visual requests use Electron's screen-capture portal, send the screenshot to the configured Gemini backend, validate a restricted action plan, execute it, and request a second screenshot for read-only verification. Screen images are transmitted to the backend for analysis.

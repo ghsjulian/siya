@@ -146,7 +146,8 @@ async function execute(action, mainWindow) {
       return 'Requested the active window to close.';
     }
     case 'delete_file': {
-      const rawPath = String(action.path || '');\n      const requested = path.isAbsolute(rawPath) ? path.resolve(rawPath) : path.resolve(app.getPath('desktop'), rawPath); // Relative file names mean Desktop files.
+      const rawPath = String(action.path || '');
+      const requested = path.isAbsolute(rawPath) ? path.resolve(rawPath) : path.resolve(app.getPath('desktop'), rawPath); // Relative file names mean Desktop files.
       const home = path.resolve(app.getPath('home'));
       if (!requested.startsWith(home + path.sep)) throw new Error('For safety, Siya can only delete files inside your Home folder.');
       const info = await fs.lstat(requested);

@@ -18,8 +18,8 @@ export function parseAutomationCommand(input: string): AutomationAction | null {
 
   // Ask Gemini Vision to inspect the current screen for named UI elements.
   // This rule must run before the generic "click" rule below.
-  if (/\\b(screen|on the screen|on screen|button|icon|menu|tab|field|textbox|text box|dialog|popup)\\b/i.test(text)
-      && /\\b(click|press|select|find|locate|open|focus|type|look|inspect)\\b/i.test(text)) {
+  if (/\b(screen|on the screen|on screen|button|icon|menu|tab|field|textbox|text box|dialog|popup)\b/i.test(text)
+      && /\b(click|press|select|find|locate|open|focus|type|look|inspect)\b/i.test(text)) {
     return { type: 'visual_task', task: text };
   }
 

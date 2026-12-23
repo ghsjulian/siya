@@ -150,7 +150,7 @@ interface Memory {
 // ek call e Gemini theke reply, sathe sathe voice
 const answer = async (ws: WebSocket, memory: Memory, input: string | Part, signal: AbortSignal, language: Language, idle = false) => {
     const isVoice = typeof input !== "string";
-    if (!isVoice && !idle) memory.quietMode = /\\b(stop talking|be quiet|don\\x27t talk|do not talk)\\b|চুপ থাকো|চুপ করো|চুপ থাক|কথা বলো না|চুপ থako|chup thako|chup koro|kotha bolo na|चुप रहो|चुप करो|बात मत करो/i.test(input);
+    if (!isVoice && !idle) memory.quietMode = /\b(stop talking|be quiet|don't talk|do not talk)\b|চুপ থাকো|চুপ করো|চুপ থাক|কথা বলো না|chup thako|chup koro|kotha bolo na|चुप रहो|चुप करो|बात मत करो/i.test(input);
     if (isVoice) memory.clips = [...memory.clips, input].slice(-3); // thema thema bola kotha ek sathe
     const parts: Part[] = isVoice ? [...memory.clips, { text: VOICE_RULE(language) }] : [{ text: idle ? `Julian has been quiet for a little while. Gently check in with him in one short, affectionate, natural sentence in ${LANGUAGE_NAMES[language]}. Ask what he is doing. Do not mention a timer or say that you are an AI.` : input }];
 
@@ -212,7 +212,7 @@ const answer = async (ws: WebSocket, memory: Memory, input: string | Part, signa
                 return;
             }
             send(ws, { type: "user", text: heard }); // chat e apnar kotha
-            const quietRequest = /\b(stop talking|be quiet|don\x27t talk|do not talk)\b|চুপ থাকো|চুপ করো|আর কথা বলো না|चुप रहो|चुप करो|बात मत करो/i.test(heard);
+            const quietRequest = /\b(stop talking|be quiet|don't talk|do not talk)\b|চুপ থাকো|চুপ করো|চুপ থাক|কথা বলো না|chup thako|chup koro|kotha bolo na|चुप रहो|चुप करो|बात मत करो/i.test(heard);
             memory.quietMode = quietRequest;
             stage = "tag";
         }

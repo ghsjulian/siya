@@ -296,10 +296,10 @@ const createChatSocket = (server: http.Server) => {
             }
             if (msg.type === "greet") { // shurur "Namastei"
                 void run(async (signal) => {
-                    const voice = await textToSpeech("Namastei!", signal);
+                    const voice = await textToSpeech("Hey, Julian.", signal);
                     if (signal.aborted) return;
-                    send(ws, { type: "expression", name: "namaste" });
-                    send(ws, { type: "sentence", text: "Namastei!" });
+                    send(ws, { type: "expression", name: "hello" });
+                    send(ws, { type: "sentence", text: "Hey, Julian." });
                     await forwardAudio(ws, voice, signal);
                     send(ws, { type: "sentence_end" });
                 });

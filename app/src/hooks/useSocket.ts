@@ -192,6 +192,10 @@ const useSocket = (handlers: SocketHandlers = {}) => {
           }
           checkIdle();
         }
+        if (msg.type === "idle_suppressed") {
+          idleReplyRef.current = false;
+          endReply();
+        }
         if (msg.type === "offline_done") {
           handlersRef.current.onOffline?.();
         }

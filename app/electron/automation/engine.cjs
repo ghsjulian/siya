@@ -14,8 +14,63 @@ const APPS = {
   files: 'nautilus',
   terminal: 'gnome-terminal',
   calculator: 'gnome-calculator',
-  editor: 'gedit'
+  editor: 'gedit',
+  settings: 'gnome-control-center',
+  'visual studio code': 'code',
+  'vs code': 'code',
+  code: 'code',
+  vlc: 'vlc',
+  spotify: 'spotify',
+  gimp: 'gimp',
+  libreoffice: 'libreoffice',
+  'google chrome': 'google-chrome',
+  'file manager': 'nautilus'
 };
+
+// Find installed GUI apps from trusted desktop-entry metadata. Never execute
+// the desktop file's Exec string; gtk-launch resolves the registered app safely.
+async function findDesktopLauncher(query) {
+  const roots = [
+    path.join(app.getPath('home'), '.local/share/applications'),
+    '/usr/local/share/applications',
+    '/usr/share/applications'
+  ];
+  const wanted = query.toLowerCase().replace(/\.desktop$/, '').replace(/[-_]/g, ' ').trim();
+  for (const root of roots) {
+    const files = await fs.readdir(root, { withFileTypes: true }).catch(() => []);
+    for (const file of files) {
+      if (!file.isFile() || !file.name.endsWith('.desktop')) continue;
+      const content = await fs.readFile(path.join(root, file.name), 'utf8').catch(() => '');
+      const entry = content.split(/\r?\n/).filter((line) => line.startsWith('[Desktop Entry]') || line.startsWith('Name=') || line.startsWith('GenericName=') || line.startsWith('NoDisplay=') || line.startsWith('Hidden=')).join('\n');
+      if (/^(?:NoDisplay|Hidden)=true/im.test(entry)) continue;
+      const names = [...entry.matchAll(/^(?:Name|GenericName)=(.+)$/gim)].map((match) => match[1].toLowerCase());
+      const id = file.name.slice(0, -'.desktop'.length);
+      if (names.includes(wanted) || id.toLowerCase().replace(/[-_]/g, ' ') === wanted) return id;
+    }
+  }
+  return null;
+}
+
+async function launchApp(name) {
+  const normalized = name.toLowerCase().trim();
+  const program = APPS[normalized];
+  if (program) {
+    await new Promise((resolve, reject) => {
+      const child = spawn(program, [], { detached: true, stdio: 'ignore' });
+      child.once('error', (error) => reject(new Error('Could not open ' + name + '. Is it installed? ' + error.message)));
+      child.once('spawn', () => { child.unref(); resolve(); });
+    });
+    return;
+  }
+
+  const desktopId = await findDesktopLauncher(normalized);
+  if (!desktopId) throw new Error('I could not find an installed application named "' + name + '". Try its exact name from the Applications menu.');
+  await new Promise((resolve, reject) => {
+    const child = spawn('gtk-launch', [desktopId], { detached: true, stdio: 'ignore' });
+    child.once('error', (error) => reject(new Error('Could not launch ' + name + ' using gtk-launch: ' + error.message)));
+    child.once('spawn', () => { child.unref(); resolve(); });
+  });
+}
 
 let activeAutomation = null;
 
@@ -126,16 +181,10 @@ async function execute(action, mainWindow) {
 
   switch (action.type) {
     case 'open_app': {
-      const name = String(action.name || '').toLowerCase();
-      const program = APPS[name];
-      if (!program) throw new Error('App not in the safe app list. Add it to APPS in electron/automation/engine.cjs.');
-      const child = spawn(program, [], { detached: true, stdio: 'ignore' });
-      await new Promise((resolve, reject) => {
-        child.once('error', (error) => reject(new Error('Could not open ' + name + '. Is it installed? ' + error.message)));
-        child.once('spawn', resolve);
-      });
-      child.unref();
-      return 'Opened ' + name + '.';
+      const name = String(action.name || '').trim().slice(0, 80);
+      if (!name || !/^[\p{L}\p{N} ._+-]+$/u.test(name)) throw new Error('Invalid application name.');
+      await launchApp(name);
+      return 'Launched ' + name + '.';
     }
 
     case 'open_url': {

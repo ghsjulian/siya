@@ -1,4 +1,4 @@
-// Siya-r desktop task er allowed type gulo.
+// Siya-r allowlisted desktop task type.
 export type DesktopCommand =
   | { type: 'open_folder'; folder: 'desktop' | 'downloads' | 'documents' | 'home' }
   | { type: 'create_text_file'; filename: string; content: string }
@@ -6,10 +6,23 @@ export type DesktopCommand =
   | { type: 'open_website'; url: string }
   | { type: 'open_calculator' };
 
-// Electron theke task result.
 export interface DesktopTaskResult { success: boolean; message: string; }
 
-// React sudhu preload er safe API pabe.
+// Human-like desktop automation action types.
+export type AutomationAction =
+  | { type: 'open_app'; name: string }
+  | { type: 'open_url'; url: string }
+  | { type: 'move_mouse'; x: number; y: number }
+  | { type: 'click'; button?: 'left' | 'right' | 'middle'; double?: boolean }
+  | { type: 'type_text'; text: string }
+  | { type: 'press_key'; key: string }
+  | { type: 'hotkey'; name: string }
+  | { type: 'scroll'; direction: 'up' | 'down' | 'left' | 'right'; amount?: number }
+  | { type: 'select_all' }
+  | { type: 'close_window' }
+  | { type: 'delete_file'; path: string }
+  | { type: 'install_package'; name: string };
+
 declare global {
   interface Window {
     siyaDesktop?: {
@@ -17,8 +30,9 @@ declare global {
       platform: string;
       electronVersion: string;
       runTask: (command: DesktopCommand) => Promise<DesktopTaskResult>;
+      automate: (action: AutomationAction) => Promise<DesktopTaskResult>;
+      stopAutomation: () => Promise<DesktopTaskResult>;
     };
   }
 }
-
 export {};

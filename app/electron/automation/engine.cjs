@@ -1,12 +1,11 @@
 // Siya GUI Automation Engine.
-// X11/XWayland e xdotool diye mouse, keyboard and window control kori.
-// Wayland e desktop session security-r jonno global input control blocked thakte pare.
+// X11 e xdotool, Wayland e ydotool use kore mouse/keyboard control kori.
 const { app, ipcMain, dialog, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
-const MAX_TEXT = 4000; // Ekbar e beshi text type korbo na.
+const MAX_TEXT = 4000;
 const APPS = {
   chromium: 'chromium',
   chrome: 'google-chrome',
@@ -18,15 +17,16 @@ const APPS = {
   editor: 'gedit'
 };
 
-let activeAutomation = null; // Stop command dile cholti action bondho hobe.
+let activeAutomation = null;
 
+// Siya-r nijer trusted window theke request esheche kina check kori.
 function trusted(event, isTrustedAppUrl) {
   if (event.senderFrame !== event.sender.mainFrame || !isTrustedAppUrl(event.senderFrame?.url || '')) {
     throw new Error('Untrusted window. Siya blocked this desktop action.');
   }
 }
 
-// Shell string use kori na; prottek command argument alada pathai.
+// Shell command use kori na; fixed executable + argument array use kori.
 function run(program, args, timeout = 12000) {
   return new Promise((resolve, reject) => {
     const child = spawn(program, args, { stdio: 'ignore', windowsHide: true });
@@ -35,11 +35,13 @@ function run(program, args, timeout = 12000) {
       child.kill('SIGTERM');
       reject(new Error(program + ' timed out.'));
     }, timeout);
+
     child.once('error', (error) => {
       clearTimeout(timer);
       if (activeAutomation === child) activeAutomation = null;
-      reject(new Error(program + ' could not start. Install it first. ' + error.message));
+      reject(new Error(program + ' could not start: ' + error.message));
     });
+
     child.once('exit', (code, signal) => {
       clearTimeout(timer);
       if (activeAutomation === child) activeAutomation = null;
@@ -50,20 +52,54 @@ function run(program, args, timeout = 12000) {
   });
 }
 
-async function requireXdotool() {
-  if (process.platform !== 'linux') throw new Error('GUI automation is currently configured for Linux.');
-  if (process.env.XDG_SESSION_TYPE === 'wayland') {
-    throw new Error('Wayland session detected. xdotool cannot reliably control native Wayland windows. For full mouse/keyboard automation, sign in to an Ubuntu on Xorg session; a dedicated Wayland portal/helper adapter can be added later.');
-  }
-  if (!process.env.DISPLAY) throw new Error('No X11 DISPLAY found. Start an X11 desktop session to use GUI automation.');
+// Wayland hole ydotool; X11 hole xdotool choose kori.
+async function inputTool() {
+  if (process.platform !== 'linux') throw new Error('This automation adapter currently supports Linux only.');
+  const wayland = process.env.XDG_SESSION_TYPE === 'wayland' || Boolean(process.env.WAYLAND_DISPLAY);
+  const tool = wayland ? 'ydotool' : 'xdotool';
+
   try {
-    await run('which', ['xdotool'], 3000);
+    await run('which', [tool], 3000);
   } catch {
-    throw new Error('xdotool is missing. Install it with: sudo apt install xdotool');
+    throw new Error(wayland
+      ? 'Wayland input helper ydotool is missing. Install it with: sudo apt install ydotool. Then configure and start ydotoold; see app/electron/automation/WAYLAND_SETUP.md.'
+      : 'xdotool is missing. Install it with: sudo apt install xdotool');
   }
+
+  if (wayland) {
+    try {
+      await run('ydotool', ['debug'], 3000);
+    } catch {
+      throw new Error('ydotool is installed, but ydotoold is not reachable or /dev/uinput permission is missing. Follow app/electron/automation/WAYLAND_SETUP.md, then restart Siya.');
+    }
+  } else if (!process.env.DISPLAY) {
+    throw new Error('No X11 DISPLAY found. Start an X11 desktop session.');
+  }
+  return wayland ? 'ydotool' : 'xdotool';
 }
 
-// Confirmation dialog for destructive/system-level operations.
+// Linux input-event key codes for ydotool.
+const WAYLAND_KEYS = {
+  Enter: 28, Return: 28, Escape: 1, Tab: 15, space: 57, BackSpace: 14, Delete: 111,
+  Up: 103, Down: 108, Left: 105, Right: 106, Home: 102, End: 107,
+  Page_Up: 104, Page_Down: 109
+};
+const WAYLAND_HOTKEYS = {
+  copy: [29, 46], paste: [29, 47], cut: [29, 45], undo: [29, 44],
+  save: [29, 31], select_all: [29, 30], new_tab: [29, 20], close_tab: [29, 17],
+  close_window: [56, 62]
+};
+
+// ydotool key e press/release code alada pathai.
+async function pressWaylandKey(code) {
+  await run('ydotool', ['key', code + ':1', code + ':0']);
+}
+async function pressWaylandCombo(codes) {
+  const args = [...codes.map((code) => code + ':1'), ...codes.slice().reverse().map((code) => code + ':0')];
+  await run('ydotool', ['key', ...args]);
+}
+
+// Delete/install er moto risky kaj age user-er confirmation ney.
 async function confirm(mainWindow, title, message) {
   const result = await dialog.showMessageBox(mainWindow, {
     type: 'warning',
@@ -96,79 +132,113 @@ async function execute(action, mainWindow) {
       child.unref();
       return 'Opened ' + name + '.';
     }
+
     case 'open_url': {
       const url = new URL(String(action.url || ''));
       if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Only HTTP/HTTPS links are allowed.');
       await shell.openExternal(url.toString());
       return 'Opened ' + url.hostname + ' in your default browser.';
     }
+
     case 'move_mouse': {
-      await requireXdotool();
+      const tool = await inputTool();
       const x = Number(action.x), y = Number(action.y);
       if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x > 20000 || y > 20000) throw new Error('Mouse coordinates must be whole numbers between 0 and 20000.');
-      await run('xdotool', ['mousemove', String(x), String(y)]);
+      if (tool === 'ydotool') await run(tool, ['mousemove', '--absolute', String(x), String(y)]);
+      else await run(tool, ['mousemove', String(x), String(y)]);
       return 'Moved the mouse pointer.';
     }
+
     case 'drag_mouse': {
-      await requireXdotool();
+      const tool = await inputTool();
       const points = [action.fromX, action.fromY, action.toX, action.toY].map(Number);
-      if (points.some((point) => !Number.isInteger(point) || point < 0 || point > 20000)) {
-        throw new Error('Drag coordinates must be whole numbers between 0 and 20000.');
-      }
+      if (points.some((point) => !Number.isInteger(point) || point < 0 || point > 20000)) throw new Error('Drag coordinates must be whole numbers between 0 and 20000.');
       const [fromX, fromY, toX, toY] = points;
-      await run('xdotool', ['mousemove', String(fromX), String(fromY), 'mousedown', '1', 'sleep', '0.2', 'mousemove', '--sync', String(toX), String(toY), 'sleep', '0.2', 'mouseup', '1']);
+      if (tool === 'ydotool') {
+        await run(tool, ['mousemove', '--absolute', String(fromX), String(fromY)]);
+        await run(tool, ['click', '0x40']);
+        await run(tool, ['mousemove', '--absolute', String(toX), String(toY)]);
+        await run(tool, ['click', '0x80']);
+      } else {
+        await run(tool, ['mousemove', String(fromX), String(fromY), 'mousedown', '1', 'sleep', '0.2', 'mousemove', '--sync', String(toX), String(toY), 'sleep', '0.2', 'mouseup', '1']);
+      }
       return 'Dragged the mouse pointer and selected the requested area.';
     }
+
     case 'click': {
-      await requireXdotool();
-      const button = action.button === 'right' ? '3' : action.button === 'middle' ? '2' : '1';
+      const tool = await inputTool();
+      const button = action.button === 'right' ? (tool === 'ydotool' ? '0xC1' : '3') : action.button === 'middle' ? (tool === 'ydotool' ? '0xC2' : '2') : (tool === 'ydotool' ? '0xC0' : '1');
       const count = action.double ? '2' : '1';
-      await run('xdotool', ['click', '--repeat', count, button]);
-      return 'Clicked the ' + (button === '1' ? 'left' : button === '2' ? 'middle' : 'right') + ' mouse button.';
+      if (tool === 'ydotool') await run(tool, ['click', '--repeat', count, button]);
+      else await run(tool, ['click', '--repeat', count, button]);
+      return 'Clicked the ' + (action.button || 'left') + ' mouse button.';
     }
+
     case 'type_text': {
-      await requireXdotool();
+      const tool = await inputTool();
       const text = String(action.text ?? '');
       if (!text || text.length > MAX_TEXT) throw new Error('Text must contain 1 to ' + MAX_TEXT + ' characters.');
-      await run('xdotool', ['type', '--clearmodifiers', '--delay', '12', '--', text], 30000);
+      if (tool === 'ydotool') await run(tool, ['type', text], 30000);
+      else await run(tool, ['type', '--clearmodifiers', '--delay', '12', '--', text], 30000);
       return 'Typed the requested text.';
     }
+
     case 'press_key': {
-      await requireXdotool();
+      const tool = await inputTool();
       const allowed = new Set(['Return','Enter','Escape','Tab','space','BackSpace','Delete','Up','Down','Left','Right','Home','End','Page_Up','Page_Down']);
       const key = String(action.key || '');
       if (!allowed.has(key)) throw new Error('Key not allowed. Add it to the allowed key list in engine.cjs.');
-      await run('xdotool', ['key', key === 'Enter' ? 'Return' : key]);
+      if (tool === 'ydotool') await pressWaylandKey(WAYLAND_KEYS[key]);
+      else await run(tool, ['key', key === 'Enter' ? 'Return' : key]);
       return 'Pressed ' + key + '.';
     }
+
     case 'hotkey': {
-      await requireXdotool();
-      const combos = { copy: 'ctrl+c', paste: 'ctrl+v', cut: 'ctrl+x', undo: 'ctrl+z', save: 'ctrl+s', select_all: 'ctrl+a', new_tab: 'ctrl+t', close_tab: 'ctrl+w' };
-      const combo = combos[String(action.name || '').toLowerCase()];
-      if (!combo) throw new Error('Shortcut not supported. Add it to the hotkey list in engine.cjs.');
-      await run('xdotool', ['key', '--clearmodifiers', combo]);
-      return 'Pressed ' + action.name + '.';
+      const tool = await inputTool();
+      const name = String(action.name || '').toLowerCase();
+      const x11 = { copy: 'ctrl+c', paste: 'ctrl+v', cut: 'ctrl+x', undo: 'ctrl+z', save: 'ctrl+s', select_all: 'ctrl+a', new_tab: 'ctrl+t', close_tab: 'ctrl+w' };
+      if (tool === 'ydotool') {
+        const codes = WAYLAND_HOTKEYS[name];
+        if (!codes) throw new Error('Shortcut not supported. Add it to WAYLAND_HOTKEYS in engine.cjs.');
+        await pressWaylandCombo(codes);
+      } else {
+        if (!x11[name]) throw new Error('Shortcut not supported.');
+        await run(tool, ['key', '--clearmodifiers', x11[name]]);
+      }
+      return 'Pressed ' + name + '.';
     }
+
     case 'scroll': {
-      await requireXdotool();
-      const direction = action.direction === 'up' ? '4' : action.direction === 'left' ? '6' : action.direction === 'right' ? '7' : '5';
+      const tool = await inputTool();
       const amount = Math.max(1, Math.min(20, Number(action.amount) || 3));
-      await run('xdotool', ['click', '--repeat', String(amount), direction]);
+      if (tool === 'ydotool') {
+        const horizontal = action.direction === 'left' || action.direction === 'right';
+        const delta = action.direction === 'up' || action.direction === 'left' ? -amount : amount;
+        await run(tool, ['mousemove', '--wheel', horizontal ? String(delta) : '0', horizontal ? '0' : String(delta)]);
+      } else {
+        const button = action.direction === 'up' ? '4' : action.direction === 'left' ? '6' : action.direction === 'right' ? '7' : '5';
+        await run(tool, ['click', '--repeat', String(amount), button]);
+      }
       return 'Scrolled ' + (action.direction || 'down') + '.';
     }
+
     case 'select_all': {
-      await requireXdotool();
-      await run('xdotool', ['key', 'ctrl+a']);
+      const tool = await inputTool();
+      if (tool === 'ydotool') await pressWaylandCombo([29, 30]);
+      else await run(tool, ['key', 'ctrl+a']);
       return 'Selected all text.';
     }
+
     case 'close_window': {
-      await requireXdotool();
-      await run('xdotool', ['getactivewindow', 'windowclose']);
+      const tool = await inputTool();
+      if (tool === 'ydotool') await pressWaylandCombo(WAYLAND_HOTKEYS.close_window);
+      else await run(tool, ['getactivewindow', 'windowclose']);
       return 'Requested the active window to close.';
     }
+
     case 'delete_file': {
       const rawPath = String(action.path || '');
-      const requested = path.isAbsolute(rawPath) ? path.resolve(rawPath) : path.resolve(app.getPath('desktop'), rawPath); // Relative file names mean Desktop files.
+      const requested = path.isAbsolute(rawPath) ? path.resolve(rawPath) : path.resolve(app.getPath('desktop'), rawPath);
       const home = path.resolve(app.getPath('home'));
       if (!requested.startsWith(home + path.sep)) throw new Error('For safety, Siya can only delete files inside your Home folder.');
       const info = await fs.lstat(requested);
@@ -178,6 +248,7 @@ async function execute(action, mainWindow) {
       await fs.unlink(requested);
       return 'Deleted ' + path.basename(requested) + '.';
     }
+
     case 'install_package': {
       const name = String(action.name || '');
       if (!/^[a-z0-9][a-z0-9+.-]{0,80}$/i.test(name)) throw new Error('Invalid package name.');
@@ -186,8 +257,9 @@ async function execute(action, mainWindow) {
       await run('pkexec', ['apt-get', 'install', '-y', '--', name], 300000);
       return 'Installation finished for ' + name + '.';
     }
+
     default:
-      throw new Error('Unknown action: ' + action.type + '. Add a handler in electron/automation/engine.cjs.');
+      throw new Error('Unknown action: ' + action.type + '. Add a handler in engine.cjs.');
   }
 }
 
@@ -196,6 +268,7 @@ function registerAutomation(isTrustedAppUrl, getMainWindow) {
     trusted(event, isTrustedAppUrl);
     return { success: true, message: await execute(action, getMainWindow()) };
   });
+
   ipcMain.handle('siya:automation-stop', (event) => {
     trusted(event, isTrustedAppUrl);
     if (activeAutomation) activeAutomation.kill('SIGTERM');

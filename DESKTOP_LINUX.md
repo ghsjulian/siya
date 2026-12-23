@@ -115,6 +115,15 @@ The current mouse and keyboard adapter uses `xdotool` and requires an X11/Xorg s
 
 To add an application, add its fixed executable name to the `APPS` map in `app/electron/automation/engine.cjs`. To add an operation, add a validated case to `execute()`, then add its TypeScript type and natural-language phrase in `app/src/desktop/automation-parser.ts`. Never pass arbitrary shell strings from Gemini to Electron.
 
+Example GUI commands:
+- "Open Chromium browser" or "Open YouTube"
+- "Move cursor to 500,300", then "Click" or "Double click"
+- "Select text from 100,200 to 400,200"
+- "Type hello world", "Press Enter", "Select all", "Copy", "Paste", "Scroll down"
+- "Close window"
+- "Delete file report.txt" (native confirmation required)
+- "Install package vlc" (native confirmation and PolicyKit authorization required)
+
 Voice controls:
 - "Stop" cancels current speech and the active automation task; the microphone stays on.
 - "Chup thako" / "Be quiet" mutes Siya's speaker while the microphone remains active.

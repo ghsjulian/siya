@@ -135,3 +135,7 @@ Voice controls:
 For Ubuntu Wayland setup, ydotool daemon permissions, screen-sharing consent, and example visual commands, read `app/electron/automation/WAYLAND_SETUP.md`.
 
 The visual engine captures the current screen through the OS portal, sends the image and task to the configured Gemini backend, validates the returned mouse/keyboard plan, executes it, and asks Gemini to verify the result with a second screenshot. Screen images are sent to your configured backend for analysis.
+
+### Remote WebSocket origin
+
+The backend accepts the packaged Electron `file://` / opaque `null` origins (the assistant token is still required). For a browser-hosted frontend, add its exact origin to the backend `.env.production` as `ALLOWED_ORIGINS=https://your-frontend.example.com`. Separate multiple origins with commas, then redeploy the backend.

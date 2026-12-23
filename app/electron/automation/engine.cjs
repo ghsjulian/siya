@@ -67,10 +67,15 @@ async function inputTool() {
   }
 
   if (wayland) {
+    const socket = process.env.YDOTOOL_SOCKET || path.join(process.env.XDG_RUNTIME_DIR || '/run/user/' + process.getuid(), '.ydotool_socket');
+    const socketInfo = await fs.stat(socket).catch(() => null);
+    if (!socketInfo?.isSocket()) {
+      throw new Error('ydotoold socket is missing. Start it with: systemctl --user enable --now ydotool.service. See app/electron/automation/WAYLAND_SETUP.md.');
+    }
     try {
       await run('ydotool', ['mousemove', '-x', '0', '-y', '0'], 3000);
     } catch {
-      throw new Error('ydotool is installed, but ydotoold is not reachable or /dev/uinput permission is missing. Follow app/electron/automation/WAYLAND_SETUP.md, then restart Siya.');
+      throw new Error('ydotoold is not reachable or /dev/uinput permission is missing. Follow app/electron/automation/WAYLAND_SETUP.md, then restart Siya.');
     }
   } else if (!process.env.DISPLAY) {
     throw new Error('No X11 DISPLAY found. Start an X11 desktop session.');
@@ -157,8 +162,11 @@ async function execute(action, mainWindow) {
       if (tool === 'ydotool') {
         await run(tool, ['mousemove', '--absolute', String(fromX), String(fromY)]);
         await run(tool, ['click', '0x40']);
-        await run(tool, ['mousemove', '--absolute', String(toX), String(toY)]);
-        await run(tool, ['click', '0x80']);
+        try {
+          await run(tool, ['mousemove', '--absolute', String(toX), String(toY)]);
+        } finally {
+          await run(tool, ['click', '0x80']); // Always release the mouse button.
+        }
       } else {
         await run(tool, ['mousemove', String(fromX), String(fromY), 'mousedown', '1', 'sleep', '0.2', 'mousemove', '--sync', String(toX), String(toY), 'sleep', '0.2', 'mouseup', '1']);
       }
@@ -178,7 +186,7 @@ async function execute(action, mainWindow) {
       const tool = await inputTool();
       const text = String(action.text ?? '');
       if (!text || text.length > MAX_TEXT) throw new Error('Text must contain 1 to ' + MAX_TEXT + ' characters.');
-      if (tool === 'ydotool') await run(tool, ['type', text], 30000);
+      if (tool === 'ydotool') await run(tool, ['type', '--', text], 30000);
       else await run(tool, ['type', '--clearmodifiers', '--delay', '12', '--', text], 30000);
       return 'Typed the requested text.';
     }

@@ -248,10 +248,11 @@ const useSocket = (handlers: SocketHandlers = {}) => {
 
   /** Siya gently checks in after a quiet period. */
   const sendIdleNudge = useCallback(() => {
-    if (wsRef.current?.readyState !== WebSocket.OPEN || replyingRef.current) return;
+    if (wsRef.current?.readyState !== WebSocket.OPEN || replyingRef.current) return false;
     replyingRef.current = true;
     setThinking(true);
     wsRef.current.send(JSON.stringify({ type: "idle" }));
+    return true;
   }, []);
 
   /** lekha pathano */

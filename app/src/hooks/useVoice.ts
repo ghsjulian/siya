@@ -1,7 +1,8 @@
 // Mic shob shomoy shune. Kotha thamlei sei ongsho WAV baniye pathay (Gemini Live er moto).
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const SILENCE_MS = 500; // eto ms chup thakle kotha sesh (kotha kete gele barie din)
+const SILENCE_MS = 700; // short pause between words; send after a natural pause
+const INACTIVITY_MS = 10000; // turn the microphone off after 10 seconds without speech
 const PREROLL_MS = 400; // kotha shurur ager ongsho, jate prothom shobdo na hariye
 const MIN_VOICE_MS = 250; // er cheye choto awaj = noise
 const MAX_MS = 20000; // ekbar e sobcheye lomba kotha
@@ -53,6 +54,7 @@ export interface VoiceHandlers {
   onSpeechStart: () => void; // apni kotha shuru korlen
   onSpeechEnd: (wav: ArrayBuffer) => void; // kotha sesh, pathao
   onNoise: () => void; // khub choto awaj, baad
+  onAutoStop?: () => void; // 10 seconds of silence
 }
 
 const useVoice = (handlers: VoiceHandlers) => {
@@ -120,6 +122,7 @@ const useVoice = (handlers: VoiceHandlers) => {
       let speaking = false; // kotha confirm hoyeche?
       let voiced = 0; // koto ms awaj
       let silent = 0; // koto ms chup
+      let lastVoiceAt = Date.now(); // last detected speech time
 
       node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
         const ms = (data.length / rate) * 1000; // ei frame koto ms
@@ -132,6 +135,7 @@ const useVoice = (handlers: VoiceHandlers) => {
         frames.push(data);
         myVoice *= 0.999; // dhire dhire bhule jawa
         if (loud) {
+          lastVoiceAt = Date.now(); // keep the listening session alive while speech is detected
           if (speaking) myVoice = Math.max(myVoice, level * 0.8); // apnar golar jor shikhe neya
           voiced += ms;
           silent = 0;
@@ -141,6 +145,15 @@ const useVoice = (handlers: VoiceHandlers) => {
         }
 
         if (!speaking) {
+          // Keep the mic open between turns, but close it after 10 seconds of silence.
+          if (Date.now() - lastVoiceAt >= INACTIVITY_MS) {
+            session.close();
+            if (sessionRef.current === session) sessionRef.current = null;
+            setOn(false);
+            setHearing(false);
+            handlersRef.current.onAutoStop?.();
+            return;
+          }
           if (voiced >= (talking ? 300 : 120)) { // sotti kotha shuru
             speaking = true;
             setHearing(true);
@@ -171,14 +184,8 @@ const useVoice = (handlers: VoiceHandlers) => {
     }
   }, []);
 
-  // page load holei mic chalu
-  useEffect(() => {
-    const timer = window.setTimeout(() => void start(), 0);
-    return () => {
-      window.clearTimeout(timer);
-      stop();
-    };
-  }, [start, stop]);
+  // Microphone starts only after the user presses the mic button.
+  useEffect(() => () => stop(), [stop]);
 
   return { isOn, isHearing, error, start, stop };
 };

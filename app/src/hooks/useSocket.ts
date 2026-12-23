@@ -141,6 +141,7 @@ const useSocket = (handlers: SocketHandlers = {}) => {
       ws.onopen = () => {
         ignoreRef.current = false;
         setConnected(true);
+        ws.send(JSON.stringify({ type: "language", language: languageRef.current }));
         if (!greetedRef.current) {
           greetedRef.current = true;
           replyingRef.current = true;

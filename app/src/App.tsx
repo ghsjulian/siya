@@ -67,7 +67,6 @@ const App: React.FC = () => {
     if (!offlineRequested) return;
     setManualMicOff(true);
     voice.stop();
-    stop();
     setOfflineRequested(false);
   }, [offlineRequested, voice.stop, stop]);
 

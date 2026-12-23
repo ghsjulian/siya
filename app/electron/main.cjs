@@ -2,6 +2,7 @@ const { app, BrowserWindow, session, shell } = require('electron')
 const path = require('node:path')
 const { fileURLToPath } = require('node:url') // file:// URL theke safe path
 const registerDesktopTasks = require('./desktop/tasks.cjs') // Desktop task handler
+const registerAutomation = require('./automation/engine.cjs') // Human-like mouse and keyboard automation
 
 const APP_NAME = 'Siya'
 const DEV_SERVER_URL = process.env.SIYA_DEV_SERVER_URL
@@ -101,6 +102,7 @@ function createWindow() {
 app.whenReady().then(() => {
   configureMediaPermissions()
   registerDesktopTasks(isTrustedAppUrl) // Safe desktop actions register
+  registerAutomation(isTrustedAppUrl, () => mainWindow) // GUI automation IPC register
   createWindow()
 
   app.on('activate', () => {

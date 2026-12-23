@@ -18,6 +18,7 @@ export interface SocketHandlers {
   onIdle?: () => void; // kotha bola sesh
   onOffline?: () => void; // Siya farewell diye mic bondho kore
   onError?: (message: string) => void; // somossa
+  onUser?: (text: string) => void; // user-er voice/text transcript
 }
 
 interface Line {
@@ -161,7 +162,10 @@ const useSocket = (handlers: SocketHandlers = {}) => {
         if (msg.type === "cancelled") ignoreRef.current = false; // ekhon theke notun data
         if (ignoreRef.current) return;
 
-        if (msg.type === "user") addMessage("me", msg.text); // apnar voice er lekha
+        if (msg.type === "user") {
+          addMessage("me", msg.text); // apnar voice er lekha
+          handlersRef.current.onUser?.(msg.text); // desktop command kina check
+        }
         if (msg.type === "expression") handlersRef.current.onExpression?.(msg.name);
         if (msg.type === "sentence") { // porer voice er lekha
           textRef.current = msg.text;
@@ -285,6 +289,7 @@ const useSocket = (handlers: SocketHandlers = {}) => {
   const sendText = (text: string) => {
     if (!text.trim() || !prepare()) return false;
     addMessage("me", text.trim()); // nijer bubble
+    handlersRef.current.onUser?.(text.trim()); // text command hole desktop e pathai
     wsRef.current!.send(JSON.stringify({ type: "chat", text: text.trim() }));
     return true;
   };

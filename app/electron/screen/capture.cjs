@@ -3,12 +3,12 @@ const { app, ipcMain, desktopCapturer, safeStorage, screen } = require('electron
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
-const TOKEN_FILE = path.join(app.getPath('userData'), 'screen-share-token');
+const tokenFile = () => path.join(app.getPath('userData'), 'screen-share-token');
 
 async function readRestoreToken() {
   try {
     if (!safeStorage.isEncryptionAvailable()) return undefined;
-    const encrypted = await fs.readFile(TOKEN_FILE);
+    const encrypted = await fs.readFile(tokenFile());
     return await safeStorage.decryptStringAsync(encrypted);
   } catch {
     return undefined;
@@ -18,8 +18,8 @@ async function readRestoreToken() {
 async function saveRestoreToken(token) {
   if (!token || !safeStorage.isEncryptionAvailable()) return;
   const encrypted = await safeStorage.encryptStringAsync(token);
-  await fs.mkdir(path.dirname(TOKEN_FILE), { recursive: true });
-  await fs.writeFile(TOKEN_FILE, encrypted, { mode: 0o600 });
+  await fs.mkdir(path.dirname(tokenFile()), { recursive: true });
+  await fs.writeFile(tokenFile(), encrypted, { mode: 0o600 });
 }
 
 function registerScreenCapture(isTrustedAppUrl) {
@@ -40,7 +40,7 @@ function registerScreenCapture(isTrustedAppUrl) {
         ...(restoreToken ? { restoreToken } : {})
       });
     } catch (error) {
-      await fs.rm(TOKEN_FILE, { force: true });
+      await fs.rm(tokenFile(), { force: true });
       throw new Error('Could not access the screen. Check the Wayland screen-sharing permission and try again. ' + error.message);
     }
 

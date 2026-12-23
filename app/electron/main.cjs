@@ -1,5 +1,5 @@
 // Electron-এর window, permission, IPC এবং screenshot API import করি।
-const { app, BrowserWindow, session, shell, ipcMain, desktopCapturer } = require("electron");
+const { app, BrowserWindow, session, shell, ipcMain, desktopCapturer, screen } = require("electron");
 // File path helper import করি।
 const path = require("node:path");
 // Safe desktop action engine import করি।
@@ -27,7 +27,15 @@ async function captureScreen() {
     }
 
     // Screenshot PNG Base64 হিসেবে ফেরত দিই।
-    return { ok: true, image: screen.thumbnail.toPNG().toString("base64") };
+    const display = screen.getPrimaryDisplay();
+    return {
+      ok: true,
+      image: screen.thumbnail.toPNG().toString("base64"),
+      width: 1440,
+      height: 900,
+      actualWidth: display.size.width,
+      actualHeight: display.size.height,
+    };
   } catch (error) {
     return {
       ok: false,

@@ -41,7 +41,8 @@ function run(program, args, timeout = 12000) {
     child.once('exit', (code, signal) => {
       clearTimeout(timer);
       if (activeAutomation === child) activeAutomation = null;
-      if (code === 0 || signal === 'SIGTERM') resolve();
+      if (code === 0) resolve();
+      else if (signal === 'SIGTERM') reject(new Error(program + ' was stopped.'));
       else reject(new Error(program + ' failed with exit code ' + code + '.'));
     });
   });

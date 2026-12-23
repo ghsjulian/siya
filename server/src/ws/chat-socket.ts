@@ -32,6 +32,9 @@ const ALLOWED_ORIGINS = new Set([ // shudhu ei website gulo connect korte parbe
     "http://127.0.0.1:5000",
     "http://localhost:5173",
     "http://127.0.0.1:5173",
+    "file://", // Electron packaged app origin.
+    "null", // Chromium may serialize file:// as an opaque origin.
+    ...env.ALLOWED_ORIGINS.split(",").map((origin) => origin.trim()).filter(Boolean),
 ]);
 const EXPRESSIONS = [ // app/src/emotions er nam gulo theke
     "smiling", "hello", "cute", "love", "laughing", "excited", "shy", "wink", "thinking",

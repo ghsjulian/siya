@@ -90,7 +90,7 @@ async function executeAction(action) {
 
   // Mouse position পরিবর্তন করি।
   if (["move", "click", "double_click"].includes(action.type)) {
-    await runYdotool(["mousemove", "--absolute", String(action.x), String(action.y)]);
+    await runYdotool(["mousemove", "--absolute", "-x", String(action.x), "-y", String(action.y)]);
   }
 
   // Mouse click করি।
@@ -106,16 +106,23 @@ async function executeAction(action) {
   // শুধু allowlist-এ থাকা key press করি।
   if (action.type === "key") {
     const keys = {
-      ENTER: "Return", TAB: "Tab", ESC: "Escape", SPACE: "space",
-      "CTRL+A": "ctrl+a", "CTRL+C": "ctrl+c", "CTRL+V": "ctrl+v",
-      "CTRL+L": "ctrl+l", "CTRL+S": "ctrl+s", "ALT+F4": "alt+F4",
+      ENTER: ["28:1", "28:0"],
+      TAB: ["15:1", "15:0"],
+      ESC: ["1:1", "1:0"],
+      SPACE: ["57:1", "57:0"],
+      "CTRL+A": ["29:1", "30:1", "30:0", "29:0"],
+      "CTRL+C": ["29:1", "46:1", "46:0", "29:0"],
+      "CTRL+V": ["29:1", "47:1", "47:0", "29:0"],
+      "CTRL+L": ["29:1", "38:1", "38:0", "29:0"],
+      "CTRL+S": ["29:1", "31:1", "31:0", "29:0"],
+      "ALT+F4": ["56:1", "62:1", "62:0", "56:0"],
     };
-    await runYdotool(["key", keys[action.key]]);
+    await runYdotool(["key", ...keys[action.key]]);
   }
 
   // Mouse wheel scroll করি।
   if (action.type === "scroll") {
-    await runYdotool(["click", action.direction === "down" ? "5" : "4"]);
+    await runYdotool(["click", action.direction === "down" ? "0x800001" : "0x800002"]);
   }
 
   return { ok: true };

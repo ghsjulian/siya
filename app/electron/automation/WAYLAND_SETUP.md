@@ -45,6 +45,7 @@ Then fully log out of Ubuntu and log in again. Do not run Siya with `sudo`.
 
 ```bash
 ydotool mousemove -x 0 -y 0
+# Optional diagnostics:
 ydotool debug
 ```
 

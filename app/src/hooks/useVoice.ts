@@ -54,7 +54,7 @@ export interface VoiceHandlers {
   onSpeechStart: () => void; // apni kotha shuru korlen
   onSpeechEnd: (wav: ArrayBuffer) => void; // kotha sesh, pathao
   onNoise: () => void; // khub choto awaj, baad
-  onSilence?: () => void; // notify Siya after 10 seconds without speech
+  onSilence?: () => boolean | void; // notify Siya after 10 seconds without speech
 }
 
 const useVoice = (handlers: VoiceHandlers) => {
@@ -148,9 +148,9 @@ const useVoice = (handlers: VoiceHandlers) => {
 
         if (!speaking) {
           // Keep listening; Siya checks in once after 10 seconds, then waits for speech.
-          if (Date.now() - lastVoiceAt >= INACTIVITY_MS && !silenceNotified) {
-            silenceNotified = true;
-            handlersRef.current.onSilence?.();
+          if (Date.now() - lastVoiceAt >= INACTIVITY_MS && !silenceNotified && !talking) {
+            const sent = handlersRef.current.onSilence?.();
+            if (sent !== false) silenceNotified = true;
           }
           if (voiced >= (talking ? 300 : 120)) { // sotti kotha shuru
             speaking = true;

@@ -139,3 +139,35 @@ The visual engine captures the current screen through the OS portal, sends the i
 ### Remote WebSocket origin
 
 The backend accepts the packaged Electron `file://` / opaque `null` origins (the assistant token is still required). For a browser-hosted frontend, add its exact origin to the backend `.env.production` as `ALLOWED_ORIGINS=https://your-frontend.example.com`. Separate multiple origins with commas, then redeploy the backend.
+
+
+## Wayland visual computer use (experimental)
+
+The screenshot-based task mode is available in the Electron desktop app:
+
+1. Open the chat panel and select **Computer task**.
+2. Describe one desktop task in plain language.
+3. Siya asks the local Electron main process for a screen image.
+4. The backend sends the image and task to Gemini and receives one structured action.
+5. Electron validates the action against a small allowlist and executes it.
+6. Siya captures a new screenshot and repeats, up to 12 actions per task.
+
+### Wayland requirements
+
+- Electron uses `desktopCapturer` to request screen capture. Your desktop portal may show a screen-sharing permission dialog; choose the screen/window you want Siya to see.
+- Mouse and keyboard injection uses `ydotool` and its `ydotoold` daemon. Install the package with `sudo apt install ydotool`, then configure and start the daemon according to your distribution's package instructions.
+- The daemon needs access to `/dev/uinput`. Do not make the socket world-writable or grant broad device permissions. If your distribution does not provide a ready service, configure a dedicated restricted system service.
+- Check availability with `ydotool --help` and `ydotoold --help`. Siya reports a clear error if the client or daemon is unavailable.
+
+### Backend configuration
+
+Set the existing `GEMINI_API_KEY`, `MODEL`, and `ASSISTANT_TOKEN` values in the backend environment. In `app/.env.local` (or the appropriate Vite environment file), set `VITE_ASSISTANT_TOKEN` to the same token. The visual HTTP endpoint is derived from `VITE_WS_URL`; optionally set `VITE_VISUAL_API_URL` to the backend HTTP base URL.
+
+### Safety and limitations
+
+- The model receives a screenshot for every planning step. This is not a continuous video stream and is not the same implementation as Skydive.
+- A task is limited to 12 actions to avoid runaway loops.
+- Electron accepts only fixed action types and fixed application names. Arbitrary shell commands are never executed from Gemini output.
+- Destructive or sensitive actions must be confirmed in the app. Screen content is treated as untrusted input.
+- Screen images are sent to the configured Gemini backend for analysis. Avoid using the feature on screens containing secrets or private information.
+- Wayland compositor policies and device permissions vary by distribution. This first version needs local testing on the target Ubuntu setup; screenshot capture may require portal approval and input may require daemon setup.

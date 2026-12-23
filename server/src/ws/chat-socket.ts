@@ -64,18 +64,21 @@ const validToken = (given: string | null): boolean => {
 };
 
 // lekha dekhe bhasha ar sei bhashar native voice bachai
-const voiceFor = (text: string) => {
-    if (/\p{Script=Bengali}/u.test(text)) return { language: "bn", id: env.CARTESIA_VOICE_BN || env.CARTESIA_VOICE_ID };
-    if (/(?![\u0964\u0965])\p{Script=Devanagari}/u.test(text)) return { language: "hi", id: env.CARTESIA_VOICE_HI || env.CARTESIA_VOICE_ID };
-    return { language: "en", id: env.CARTESIA_VOICE_EN };
+type Language = "en" | "bn" | "hi";
+const LANGUAGE_NAMES: Record<Language, string> = { en: "English", bn: "Bengali", hi: "Hindi" };
+
+const voiceFor = (language: Language) => {
+    if (language === "bn") return { language: "bn" as const, id: env.CARTESIA_VOICE_BN || env.CARTESIA_VOICE_ID };
+    if (language === "hi") return { language: "hi" as const, id: env.CARTESIA_VOICE_HI || env.CARTESIA_VOICE_ID };
+    return { language: "en" as const, id: env.CARTESIA_VOICE_EN || env.CARTESIA_VOICE_ID };
 };
 
 // English, Bangla, Hindi chara onno okkhor ache?
 const OTHER_LANGUAGE = /[^\P{L}\p{Script=Latin}\p{Script=Bengali}\p{Script=Devanagari}]/u;
 
 // lekha -> voice (Cartesia). Audio ashte thakbe, puro tar jonno opekkha na
-const textToSpeech = async (text: string, signal: AbortSignal): Promise<Response> => {
-    const voice = voiceFor(text);
+const textToSpeech = async (text: string, signal: AbortSignal, language: Language): Promise<Response> => {
+    const voice = voiceFor(language);
     for (let attempt = 1; ; attempt++) {
         const response = await fetch("https://api.cartesia.ai/tts/bytes", { // Cartesia ke request
             method: "POST",
@@ -116,14 +119,14 @@ const forwardAudio = async (ws: WebSocket, response: Response, signal: AbortSign
 // Gemini ke kom "vabte" bola = taratari uttor. Model je level support kore seta mone rakhe
 const THINKING = [ThinkingLevel.MINIMAL, ThinkingLevel.LOW, undefined];
 let thinking = 0;
-const ask = async (contents: Content[]) => {
+const ask = async (contents: Content[], language: Language) => {
     for (;;) {
         const level = THINKING[thinking];
         try {
             return await gemini.models.generateContentStream({
                 model: env.MODEL, // .env er model
                 contents, // ager kotha + notun kotha
-                config: { systemInstruction: INSTRUCTION, ...(level && { thinkingConfig: { thinkingLevel: level } }) },
+                config: { systemInstruction: `${INSTRUCTION}\n\nSELECTED LANGUAGE: ${LANGUAGE_NAMES[language]}. You MUST speak and write only in this language. If Julian speaks or writes in a different language, do not answer the request; gently ask him to switch to ${LANGUAGE_NAMES[language]}, using ${LANGUAGE_NAMES[language]}.`, ...(level && { thinkingConfig: { thinkingLevel: level } }) },
             });
         } catch (error) {
             if (!level || (error as { status?: number }).status !== 400) throw error; // onno somossa
@@ -132,7 +135,7 @@ const ask = async (contents: Content[]) => {
     }
 };
 
-const VOICE_RULE = "This is my voice message. Begin with <heard>the exact words I said, in my language</heard>, then your reply. Only listen to the closest, loudest speaker and ignore background voices, TV, music and noise. If there is no clear speech, or it is not English, Bangla or Hindi, output only <heard></heard>.";
+const VOICE_RULE = (language: Language) => `This is Julian's voice message. First transcribe his exact words inside <heard>...</heard>. Then answer only in ${LANGUAGE_NAMES[language]}. If he speaks another language, do not answer the content; kindly ask him in ${LANGUAGE_NAMES[language]} to switch to ${LANGUAGE_NAMES[language]}. Never repeat the transcript as part of your answer. Ignore background voices, TV, music and noise. If there is no clear speech, output only <heard></heard>.`;
 
 interface Memory {
     history: Content[]; // ager kothabarta
@@ -140,10 +143,10 @@ interface Memory {
 }
 
 // ek call e Gemini theke reply, sathe sathe voice
-const answer = async (ws: WebSocket, memory: Memory, input: string | Part, signal: AbortSignal) => {
+const answer = async (ws: WebSocket, memory: Memory, input: string | Part, signal: AbortSignal, language: Language, idle = false) => {
     const isVoice = typeof input !== "string";
     if (isVoice) memory.clips = [...memory.clips, input].slice(-3); // thema thema bola kotha ek sathe
-    const parts: Part[] = isVoice ? [...memory.clips, { text: VOICE_RULE }] : [{ text: input }];
+    const parts: Part[] = isVoice ? [...memory.clips, { text: VOICE_RULE(language) }] : [{ text: idle ? `Julian has been quiet for a little while. Gently check in with him in one short, affectionate, natural sentence in ${LANGUAGE_NAMES[language]}. Ask what he is doing. Do not mention a timer or say that you are an AI.` : input }];
 
     let heard = isVoice ? "" : input; // user ki bollo
     let reply = ""; // Siya ki bollo
@@ -156,7 +159,7 @@ const answer = async (ws: WebSocket, memory: Memory, input: string | Part, signa
     const speak = (sentence: string) => {
         const text = sentence.trim(); // age-pichhe faka baad
         if (!text) return;
-        const voice = textToSpeech(text, signal); // sathe sathe voice chawa
+        const voice = textToSpeech(text, signal, language); // use the selected language voice
         voice.catch(() => { }); // error ta queue te dhora hobe
         queue = queue.then(async () => { // ager line er por
             const response = await voice;
@@ -218,7 +221,7 @@ const answer = async (ws: WebSocket, memory: Memory, input: string | Part, signa
     };
 
     try {
-        const stream = await ask([...memory.history, { role: "user", parts }]);
+        const stream = await ask([...memory.history, { role: "user", parts }], language);
         for await (const chunk of stream) {
             if (signal.aborted) break; // user abar kotha bolche
             if (chunk.text) feed(chunk.text);
@@ -228,7 +231,7 @@ const answer = async (ws: WebSocket, memory: Memory, input: string | Part, signa
         speak(buffer); // shesh line
         await queue; // shob voice pathano porjonto
     } finally {
-        if (reply.trim()) { // uttor shuru hole kotha ta mone rakho
+        if (reply.trim() && !idle) { // idle check-ins are not user conversation history
             memory.history.push({ role: "user", parts: [{ text: heard }] }, { role: "model", parts: [{ text: reply }] });
             memory.history.splice(0, memory.history.length - 30); // shesh 15 ta adan-prodan
             memory.clips = [];
@@ -255,6 +258,7 @@ const createChatSocket = (server: http.Server) => {
     wss.on("connection", (ws) => { // notun client
         const memory: Memory = { history: [], clips: [] }; // ei client er kotha
         let active: AbortController | null = null; // ekhon je reply cholche
+        let language: Language = "en"; // default language
 
         const cancel = () => {
             active?.abort(); // thamao
@@ -279,35 +283,45 @@ const createChatSocket = (server: http.Server) => {
         ws.on("message", (raw, isBinary) => { // client theke kichu elo
             if (isBinary) { // voice
                 const clip: Part = { inlineData: { mimeType: "audio/wav", data: (raw as Buffer).toString("base64") } };
-                void run((signal) => answer(ws, memory, clip, signal));
+                void run((signal) => answer(ws, memory, clip, signal, language));
                 return;
             }
 
-            let msg: { type?: string; text?: unknown };
+            let msg: { type?: string; text?: unknown; language?: unknown };
             try {
                 msg = JSON.parse(raw.toString()) ?? {}; // JSON pora
             } catch {
                 return send(ws, { type: "error", message: "Invalid JSON" });
             }
 
+            if (msg.type === "language") {
+                if (msg.language === "en" || msg.language === "bn" || msg.language === "hi") language = msg.language;
+                return;
+            }
             if (msg.type === "barge_in") { // thamo
                 cancel();
                 return send(ws, { type: "cancelled" });
             }
             if (msg.type === "greet") { // shurur "Namastei"
                 void run(async (signal) => {
-                    const voice = await textToSpeech("Hey, Julian.", signal);
+                    const greetings: Record<Language, string> = { en: "Hey, Julian.", bn: "এই যে, জুলিয়ান!", hi: "अरे, जूलियन!" };
+                    const greeting = greetings[language];
+                    const voice = await textToSpeech(greeting, signal, language);
                     if (signal.aborted) return;
                     send(ws, { type: "expression", name: "hello" });
-                    send(ws, { type: "sentence", text: "Hey, Julian." });
+                    send(ws, { type: "sentence", text: greeting });
                     await forwardAudio(ws, voice, signal);
                     send(ws, { type: "sentence_end" });
                 });
                 return;
             }
+            if (msg.type === "idle") {
+                void run((signal) => answer(ws, memory, "idle check-in", signal, language, true));
+                return;
+            }
             if (msg.type === "chat" && typeof msg.text === "string" && msg.text.trim()) { // lekha
                 const text = msg.text.trim().slice(0, 5000); // 5000 okkhor porjonto
-                void run((signal) => answer(ws, memory, text, signal));
+                void run((signal) => answer(ws, memory, text, signal, language));
             }
         });
 

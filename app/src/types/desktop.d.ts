@@ -8,7 +8,7 @@ export type DesktopCommand =
 
 export interface DesktopTaskResult { success: boolean; message: string; }
 export interface ScreenCapture { mimeType: 'image/jpeg'; data: string; width: number; height: number; screenWidth: number; screenHeight: number; }
-export interface VisualPlan { explanation: string; actions: AutomationAction[]; }
+export interface VisualPlan { complete: boolean; explanation: string; actions: AutomationAction[]; }
 
 // Human-like desktop automation action types.
 export type AutomationAction =

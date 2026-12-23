@@ -23,7 +23,7 @@ const App: React.FC = () => {
   const muteRef = React.useRef<((value: boolean) => void) | null>(null);
 
   // Voice transcript theke desktop action bujhi.
-  const handleDesktopCommand = useCallback(async (text: string): Promise<boolean> => {
+  const handleDesktopCommand = useCallback((text: string): boolean => {
     const lower = text.trim().toLowerCase();
 
     // "Stop" = current voice and automation immediately stop; mic stays on.
@@ -50,16 +50,19 @@ const App: React.FC = () => {
     if ((!action && !desktopCommand) || !window.siyaDesktop?.isDesktop) return false;
 
     setDesktopNotice("Siya is working...");
-    try {
-      const result = action
-        ? await window.siyaDesktop.automate(action)
-        : await window.siyaDesktop.runTask(desktopCommand!);
-      setDesktopNotice(result.message);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Unknown desktop error";
-      setDesktopNotice("Could not complete the task: " + message);
-    }
-    window.setTimeout(() => setDesktopNotice(""), 7000);
+    // Execute in background; return immediately so Gemini speech is cancelled before it repeats the command.
+    void (async () => {
+      try {
+        const result = action
+          ? await window.siyaDesktop!.automate(action)
+          : await window.siyaDesktop!.runTask(desktopCommand!);
+        setDesktopNotice(result.message);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unknown desktop error";
+        setDesktopNotice("Could not complete the task: " + message);
+      }
+      window.setTimeout(() => setDesktopNotice(""), 7000);
+    })();
     return true; // Handled locally; suppress Gemini's duplicate response.
   }, []);
 

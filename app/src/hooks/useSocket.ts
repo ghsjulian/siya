@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { shapeAt, toLipSteps, totalMs, type LipStep } from "../emotions/lipSync";
 import type { ExpressionName } from "../emotions";
+import type { ScreenCapture, VisualPlan } from "../types/desktop";
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || "ws://localhost:3000/ws/assistant"; // server thikana
 const TOKEN = import.meta.env.VITE_ASSISTANT_TOKEN ?? ""; // app/.env.local theke
@@ -19,6 +20,7 @@ export interface SocketHandlers {
   onOffline?: () => void; // Siya farewell diye mic bondho kore
   onError?: (message: string) => void; // somossa
   onUser?: (text: string) => boolean | void | Promise<boolean | void>; // true hole desktop command handled
+  onVisualPlan?: (plan: VisualPlan) => void; // Gemini Vision-er action plan
 }
 
 interface Line {
@@ -173,6 +175,9 @@ const useSocket = (handlers: SocketHandlers = {}) => {
           });
         }
         if (msg.type === "expression") handlersRef.current.onExpression?.(msg.name);
+        if (msg.type === "visual_plan" && msg.plan && Array.isArray(msg.plan.actions)) {
+          handlersRef.current.onVisualPlan?.(msg.plan as VisualPlan);
+        }
         if (msg.type === "sentence") { // porer voice er lekha
           textRef.current = msg.text;
           lineRef.current = null;
@@ -276,6 +281,28 @@ const useSocket = (handlers: SocketHandlers = {}) => {
     return true;
   };
 
+  /** Screenshot + task backend Gemini Vision-e pathai. */
+  const sendVisualTask = useCallback((task: string, capture: ScreenCapture) => {
+    const ws = wsRef.current;
+    if (ws?.readyState !== WebSocket.OPEN) {
+      handlersRef.current.onError?.("Visual task failed: assistant server is not connected.");
+      return false;
+    }
+    if (!capture.data || capture.data.length > 12 * 1024 * 1024) {
+      handlersRef.current.onError?.("Screen image is empty or too large.");
+      return false;
+    }
+    ws.send(JSON.stringify({
+      type: "visual_task",
+      task: task.slice(0, 1200),
+      image: capture.data,
+      mimeType: capture.mimeType,
+      width: capture.width,
+      height: capture.height
+    }));
+    return true;
+  }, []);
+
   /** voice (WAV) pathano */
   const sendVoice = (wav: ArrayBuffer) => {
     if (wsRef.current?.readyState !== WebSocket.OPEN || !prepare()) return false;
@@ -304,7 +331,7 @@ const useSocket = (handlers: SocketHandlers = {}) => {
     return shapeAt(line.steps, (now - line.start) * 1000 * scale);
   }, []);
 
-  return { isConnected, isThinking, isMuted, messages, language, setLanguage, sendText, sendVoice, isTalking, bargeIn, toggleMute, setMuted: setVoiceMuted, getMouth };
+  return { isConnected, isThinking, isMuted, messages, language, setLanguage, sendText, sendVoice, sendVisualTask, isTalking, bargeIn, toggleMute, setMuted: setVoiceMuted, getMouth };
 };
 
 export default useSocket;

@@ -76,6 +76,7 @@
     "deb": {
       "priority": "optional",
       "depends": [
+        "ydotool",
         "xdotool"
       ]
     }

@@ -402,6 +402,23 @@ const createChatSocket = (server: http.Server) => {
                 cancel();
                 return send(ws, { type: "cancelled" });
             }
+            if (msg.type === "assistant_say") {
+                const text = typeof msg.text === "string" ? msg.text.trim().slice(0, 500) : "";
+                if (!text) return send(ws, { type: "error", message: "Assistant speech text is empty." });
+                void run(async (signal) => {
+                    const voice = await textToSpeech(text, signal, language);
+                    if (signal.aborted) return;
+                    // Keep the exact spoken follow-up in conversation context for the next turn.
+                    memory.history.push({ role: "model", parts: [{ text }] });
+                    memory.history.splice(0, memory.history.length - 30);
+                    send(ws, { type: "expression", name: "hello" });
+                    send(ws, { type: "sentence", text });
+                    send(ws, { type: "chunk", text });
+                    await forwardAudio(ws, voice, signal);
+                    send(ws, { type: "sentence_end" });
+                });
+                return;
+            }
             if (msg.type === "greet") { // natural, affectionate full greeting
                 void run(async (signal) => {
                     const greetings: Record<Language, string> = {

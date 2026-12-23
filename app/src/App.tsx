@@ -22,6 +22,8 @@ const App: React.FC = () => {
 
   const socketStopRef = React.useRef<(() => void) | null>(null);
   const muteRef = React.useRef<((value: boolean) => void) | null>(null);
+  const speakTextRef = React.useRef<((text: string) => boolean) | null>(null);
+  const languageRef = React.useRef<"en" | "bn" | "hi">("en");
   const visualTaskRef = React.useRef<((task: string, capture: ScreenCapture) => boolean) | null>(null);
   const visualPlanRef = React.useRef<((plan: VisualPlan) => void) | null>(null);
   const lastCaptureRef = React.useRef<ScreenCapture | null>(null);
@@ -45,6 +47,18 @@ const App: React.FC = () => {
     if (/^(chup thako|chup koro|be quiet|stop talking|চুপ থাকো|চুপ করো)$/i.test(command)) {
       muteRef.current?.(true);
       socketStopRef.current?.();
+      return true;
+    }
+
+    // Explicit wake phrase: acknowledge locally instead of sending it to Gemini.
+    if (/^(?:siya here|hey siya|hello siya|সিয়া এখানে|হেই সিয়া|सिया यहाँ है)$/i.test(command)) {
+      const wakeReply = languageRef.current === "bn"
+        ? "আমি আছি। কী করতে হবে বলো?"
+        : languageRef.current === "hi"
+          ? "मैं यहीं हूँ। बताओ, क्या करना है?"
+          : "I'm here. What would you like me to do?";
+      // onUser() returns true after this callback; speak after its barge-in message.
+      window.setTimeout(() => speakTextRef.current?.(wakeReply), 0);
       return true;
     }
 
@@ -91,6 +105,16 @@ const App: React.FC = () => {
           ? await window.siyaDesktop!.automate(action)
           : await window.siyaDesktop!.runTask(desktopCommand!);
         setDesktopNotice(result.message);
+        // Opening a known folder starts a guided, multi-turn desktop task.
+        if (desktopCommand?.type === "open_folder" && result.success) {
+          const folderLabel = desktopCommand.folder.charAt(0).toUpperCase() + desktopCommand.folder.slice(1);
+          const followUp = languageRef.current === "bn"
+            ? `${folderLabel} ফোল্ডারটি খুলেছি। এখানে কী করতে চাও?`
+            : languageRef.current === "hi"
+              ? `${folderLabel} फ़ोल्डर खुल गया है। यहाँ क्या करना चाहोगे?`
+              : `${folderLabel} folder opened. What would you like me to do here?`;
+          speakTextRef.current?.(followUp);
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : "Unknown desktop error";
         setDesktopNotice("Could not complete the task: " + message);
@@ -136,6 +160,8 @@ const App: React.FC = () => {
     void window.siyaDesktop?.stopAutomation(); // Stop active mouse/keyboard task.
   };
   muteRef.current = socket.setMuted; // Mic remains active while speaker is muted.
+  speakTextRef.current = socket.speakText;
+  languageRef.current = socket.language;
   visualTaskRef.current = socket.sendVisualTask; // Send screenshots to remote vision model.
 
   // Vision plan-er prottekta action validate kore Electron engine-e sequentially chalai.

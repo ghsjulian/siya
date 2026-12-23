@@ -7,7 +7,7 @@ export async function askSiyaForVisualAction(
   history: string[],
 ): Promise<VisualPlan> {
   const socketUrl = import.meta.env.VITE_WS_URL || "ws://localhost:3000/ws";
-  const apiBase = import.meta.env.VITE_VISUAL_API_URL || socketUrl.replace(/^ws/, "http").replace(/\\/ws.*$/, "");
+  const apiBase = import.meta.env.VITE_VISUAL_API_URL || socketUrl.replace(/^ws/, "http").replace("/ws", "");
   const response = await fetch(apiBase + "/visual/plan", {
     method: "POST",
     headers: {

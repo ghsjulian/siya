@@ -37,6 +37,7 @@ function run(program, args, timeout = 12000) {
     }, timeout);
     child.once('error', (error) => {
       clearTimeout(timer);
+      if (activeAutomation === child) activeAutomation = null;
       reject(new Error(program + ' could not start. Install it first. ' + error.message));
     });
     child.once('exit', (code, signal) => {
@@ -55,7 +56,11 @@ async function requireXdotool() {
     throw new Error('Wayland session detected. xdotool cannot reliably control native Wayland windows. For full mouse/keyboard automation, sign in to an Ubuntu on Xorg session; a dedicated Wayland portal/helper adapter can be added later.');
   }
   if (!process.env.DISPLAY) throw new Error('No X11 DISPLAY found. Start an X11 desktop session to use GUI automation.');
-  await run('which', ['xdotool'], 3000);
+  try {
+    await run('which', ['xdotool'], 3000);
+  } catch {
+    throw new Error('xdotool is missing. Install it with: sudo apt install xdotool');
+  }
 }
 
 // Confirmation dialog for destructive/system-level operations.

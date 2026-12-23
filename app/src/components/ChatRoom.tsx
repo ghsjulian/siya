@@ -18,13 +18,13 @@ interface Props {
   onClose: () => void;
   messages: ChatMessage[];
   isThinking: boolean;
-  onSend: (text: string) => void;
+  onSend: (text: string) => void;\n  onComputerTask?: (text: string) => void;\n  computerStatus?: string;\n  isComputerRunning?: boolean;\n  onStopComputer?: () => void;
 }
 
 // Chat panel component।
-const ChatRoom: React.FC<Props> = ({ onClose, messages, isThinking, onSend }) => {
+const ChatRoom: React.FC<Props> = ({ onClose, messages, isThinking, onSend, onComputerTask, computerStatus, isComputerRunning, onStopComputer }) => {
   // Text input-er value রাখি।
-  const [text, setText] = useState("");
+  const [text, setText] = useState("");\n  // Normal chat নাকি desktop task পাঠাব তা নির্বাচন করি।\n  const [computerMode, setComputerMode] = useState(false);
   // Chat-er bottom element reference রাখি।
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -37,7 +37,7 @@ const ChatRoom: React.FC<Props> = ({ onClose, messages, isThinking, onSend }) =>
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     if (!text.trim()) return;
-    onSend(text.trim());
+    if (computerMode && onComputerTask) onComputerTask(text.trim());\n    else onSend(text.trim());
     setText("");
   };
 
@@ -56,10 +56,10 @@ const ChatRoom: React.FC<Props> = ({ onClose, messages, isThinking, onSend }) =>
           {isThinking && <div className="chat-bubble chat-bubble--left"><p className="chat-text">Thinking...</p></div>}
           <div ref={endRef} />
         </div>
-        <form className="chat-input" onSubmit={handleSubmit}>
+        {computerStatus && <p className="chat-text" role="status">{computerStatus}</p>}\n        <div className="chat-input">\n          <button type="button" onClick={() => setComputerMode((old) => !old)} disabled={isComputerRunning} title="Toggle desktop task mode">{computerMode ? "Computer: ON" : "Computer task"}</button>\n          {isComputerRunning && <button type="button" onClick={onStopComputer}>Stop</button>}\n        </div>\n        <form className="chat-input" onSubmit={handleSubmit}>
           <input
             type="text"
-            placeholder="Write a message..."
+            placeholder={computerMode ? "Tell Siya what to do on your screen..." : "Write a message..."}
             value={text}
             onChange={(event) => setText(event.target.value)}
           />

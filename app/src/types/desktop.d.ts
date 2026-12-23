@@ -7,9 +7,12 @@ export type DesktopCommand =
   | { type: 'open_calculator' };
 
 export interface DesktopTaskResult { success: boolean; message: string; }
+export interface ScreenCapture { mimeType: 'image/jpeg'; data: string; width: number; height: number; }
+export interface VisualPlan { explanation: string; actions: AutomationAction[]; }
 
 // Human-like desktop automation action types.
 export type AutomationAction =
+  | { type: 'visual_task'; task: string }
   | { type: 'open_app'; name: string }
   | { type: 'open_url'; url: string }
   | { type: 'move_mouse'; x: number; y: number }
@@ -33,6 +36,7 @@ declare global {
       runTask: (command: DesktopCommand) => Promise<DesktopTaskResult>;
       automate: (action: AutomationAction) => Promise<DesktopTaskResult>;
       stopAutomation: () => Promise<DesktopTaskResult>;
+      captureScreen: () => Promise<ScreenCapture>;
     };
   }
 }

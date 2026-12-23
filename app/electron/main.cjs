@@ -1,5 +1,6 @@
 const { app, BrowserWindow, session, shell } = require('electron')
 const path = require('node:path')
+const registerDesktopTasks = require('./desktop/tasks.cjs') // Desktop task handler
 
 const APP_NAME = 'Siya'
 const DEV_SERVER_URL = process.env.SIYA_DEV_SERVER_URL
@@ -94,6 +95,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   configureMediaPermissions()
+  registerDesktopTasks(isTrustedAppUrl) // Safe desktop actions register
   createWindow()
 
   app.on('activate', () => {

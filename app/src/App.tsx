@@ -26,6 +26,7 @@ const App: React.FC = () => {
   const visualPlanRef = React.useRef<((plan: VisualPlan) => void) | null>(null);
   const lastCaptureRef = React.useRef<ScreenCapture | null>(null);
   const visualTaskStateRef = React.useRef<{ task: string; verifying: boolean } | null>(null);
+  const visualCancelledRef = React.useRef(false);
 
   // Voice transcript theke desktop action bujhi.
   const handleDesktopCommand = useCallback((text: string): boolean => {
@@ -64,6 +65,7 @@ const App: React.FC = () => {
           const capture = await window.siyaDesktop!.captureScreen();
           lastCaptureRef.current = capture;
           visualTaskStateRef.current = { task: action.task, verifying: false };
+          visualCancelledRef.current = false;
           setDesktopNotice("Screen shared. Asking Siya to inspect the visible interface...");
           if (!visualTaskRef.current?.(action.task, capture)) {
             throw new Error("Could not send the screen image to the assistant server.");
@@ -114,6 +116,8 @@ const App: React.FC = () => {
     onIdle: stop, // kotha sesh hole default pose
     onOffline: () => setOfflineRequested(true),
     onError: (message) => {
+      setDesktopNotice(message);
+      visualTaskStateRef.current = null;
       console.warn(message);
       express("confused", ""); // bujhte pare ni
     },
@@ -121,6 +125,7 @@ const App: React.FC = () => {
 
   // Keep command handlers connected to the latest socket functions.
   socketStopRef.current = () => {
+    visualCancelledRef.current = true;
     socket.bargeIn(); // Stop Siya's current speech and Gemini generation.
     void window.siyaDesktop?.stopAutomation(); // Stop active mouse/keyboard task.
   };
@@ -150,6 +155,7 @@ const App: React.FC = () => {
         setDesktopNotice(plan.explanation || "I found the requested control. Working...");
         const capture = lastCaptureRef.current;
         for (const action of plan.actions) {
+          if (visualCancelledRef.current) throw new Error("Stopped by the user.");
           // Gemini coordinates are based on the resized screenshot; convert them to display pixels.
           const sx = capture ? capture.screenWidth / capture.width : 1;
           const sy = capture ? capture.screenHeight / capture.height : 1;
@@ -160,6 +166,7 @@ const App: React.FC = () => {
               : action;
           await window.siyaDesktop!.automate(scaled);
         }
+        if (visualCancelledRef.current) throw new Error("Stopped by the user.");
 
         // Take another screenshot and ask Gemini to verify the result without further actions.
         const task = state?.task || "the requested desktop task";

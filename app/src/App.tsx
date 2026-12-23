@@ -14,6 +14,7 @@ const App: React.FC = () => {
   const { expression, express, stop } = useEmotion(); // Siya'r pose ar face
   const [isClosing, setClosing] = useState(false); // chat bondho howar animation cholche?
   const [manualMicOff, setManualMicOff] = useState(false); // do not auto-restart after the user stops the mic
+  const [offlineRequested, setOfflineRequested] = useState(false);
 
   // chat khola ba bondho
   const handleChat = () => {
@@ -31,11 +32,7 @@ const App: React.FC = () => {
     // server je mood pathay sei expression (lekha "" = browser voice bondho)
     onExpression: (name) => express(name, "", { keep: true }),
     onIdle: stop, // kotha sesh hole default pose
-    onOffline: () => {
-      setManualMicOff(true);
-      voice.stop();
-      stop();
-    },
+    onOffline: () => setOfflineRequested(true),
     onError: (message) => {
       console.warn(message);
       express("confused", ""); // bujhte pare ni
@@ -65,6 +62,14 @@ const App: React.FC = () => {
       });
     }
   }, [express]);
+
+  useEffect(() => {
+    if (!offlineRequested) return;
+    setManualMicOff(true);
+    voice.stop();
+    stop();
+    setOfflineRequested(false);
+  }, [offlineRequested, voice.stop, stop]);
 
   // ready na howa porjonto loading
   const modelReady = modelStatus === "VRM READY";

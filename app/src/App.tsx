@@ -25,8 +25,9 @@ const App: React.FC = () => {
   const visualTaskRef = React.useRef<((task: string, capture: ScreenCapture) => boolean) | null>(null);
   const visualPlanRef = React.useRef<((plan: VisualPlan) => void) | null>(null);
   const lastCaptureRef = React.useRef<ScreenCapture | null>(null);
-  const visualTaskStateRef = React.useRef<{ task: string; verifying: boolean } | null>(null);
+  const visualTaskStateRef = React.useRef<{ task: string; verifying: boolean; requestId: number } | null>(null);
   const visualCancelledRef = React.useRef(false);
+  const visualRequestIdRef = React.useRef(0);
 
   // Voice transcript theke desktop action bujhi.
   const handleDesktopCommand = useCallback((text: string): boolean => {
@@ -59,13 +60,15 @@ const App: React.FC = () => {
 
     // Visual request hole OS picker diye screen capture permission niye Gemini Vision-e pathai.
     if (action?.type === "visual_task") {
+      const requestId = ++visualRequestIdRef.current;
+      visualCancelledRef.current = false;
+      visualTaskStateRef.current = { task: action.task, verifying: false, requestId };
       setDesktopNotice("Please allow Siya to view the screen in the system sharing dialog...");
       void (async () => {
         try {
           const capture = await window.siyaDesktop!.captureScreen();
+          if (visualCancelledRef.current || requestId !== visualRequestIdRef.current) return;
           lastCaptureRef.current = capture;
-          visualTaskStateRef.current = { task: action.task, verifying: false };
-          visualCancelledRef.current = false;
           setDesktopNotice("Screen shared. Asking Siya to inspect the visible interface...");
           if (!visualTaskRef.current?.(action.task, capture)) {
             throw new Error("Could not send the screen image to the assistant server.");
@@ -125,6 +128,7 @@ const App: React.FC = () => {
 
   // Keep command handlers connected to the latest socket functions.
   socketStopRef.current = () => {
+    visualRequestIdRef.current += 1;
     visualCancelledRef.current = true;
     socket.bargeIn(); // Stop Siya's current speech and Gemini generation.
     void window.siyaDesktop?.stopAutomation(); // Stop active mouse/keyboard task.
@@ -137,7 +141,8 @@ const App: React.FC = () => {
     void (async () => {
       try {
         const state = visualTaskStateRef.current;
-        if (state?.verifying) {
+        if (!state || state.requestId !== visualRequestIdRef.current || visualCancelledRef.current) return;
+        if (state.verifying) {
           // Second screenshot is read-only: report whether the task visibly succeeded.
           visualTaskStateRef.current = null;
           setDesktopNotice((plan.complete ? "Verified complete: " : "Verification result: ") + plan.explanation);
@@ -155,7 +160,7 @@ const App: React.FC = () => {
         setDesktopNotice(plan.explanation || "I found the requested control. Working...");
         const capture = lastCaptureRef.current;
         for (const action of plan.actions) {
-          if (visualCancelledRef.current) throw new Error("Stopped by the user.");
+          if (visualCancelledRef.current || state.requestId !== visualRequestIdRef.current) throw new Error("Stopped by the user.");
           // Gemini coordinates are based on the resized screenshot; convert them to display pixels.
           const sx = capture ? capture.screenWidth / capture.width : 1;
           const sy = capture ? capture.screenHeight / capture.height : 1;
@@ -166,13 +171,14 @@ const App: React.FC = () => {
               : action;
           await window.siyaDesktop!.automate(scaled);
         }
-        if (visualCancelledRef.current) throw new Error("Stopped by the user.");
+        if (visualCancelledRef.current || state.requestId !== visualRequestIdRef.current) throw new Error("Stopped by the user.");
 
         // Take another screenshot and ask Gemini to verify the result without further actions.
         const task = state?.task || "the requested desktop task";
         const verificationCapture = await window.siyaDesktop!.captureScreen();
+        if (visualCancelledRef.current || state.requestId !== visualRequestIdRef.current) throw new Error("Stopped by the user.");
         lastCaptureRef.current = verificationCapture;
-        visualTaskStateRef.current = { task, verifying: true };
+        visualTaskStateRef.current = { task, verifying: true, requestId: state.requestId };
         if (!visualTaskRef.current?.("VERIFY_ONLY: Check whether this task is now complete: " + task, verificationCapture)) {
           throw new Error("The task ran, but its result could not be sent for visual verification.");
         }

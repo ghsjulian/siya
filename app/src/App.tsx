@@ -81,7 +81,7 @@ const App: React.FC = () => {
   const socket = useSocket({
     // server je mood pathay sei expression (lekha "" = browser voice bondho)
     onExpression: (name) => express(name, "", { keep: true }),
-    onUser: (text) => { void handleDesktopCommand(text); }, // Voice/text command check
+    onUser: (text) => handleDesktopCommand(text), // Return true when handled locally.
     onIdle: stop, // kotha sesh hole default pose
     onOffline: () => setOfflineRequested(true),
     onError: (message) => {

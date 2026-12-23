@@ -13,5 +13,8 @@ contextBridge.exposeInMainWorld('siyaDesktop', Object.freeze({
   automate: (action) => ipcRenderer.invoke('siya:automation', action),
 
   // Stop current automation operation.
-  stopAutomation: () => ipcRenderer.invoke('siya:automation-stop')
+  stopAutomation: () => ipcRenderer.invoke('siya:automation-stop'),
+
+  // Capture the screen only after the operating system grants permission.
+  captureScreen: () => ipcRenderer.invoke('siya:screen-capture')
 }));

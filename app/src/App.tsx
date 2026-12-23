@@ -102,6 +102,7 @@ const App: React.FC = () => {
     isSiyaTalking: socket.isTalking,
     onSpeechStart: () => { // apni bolle Siya chup kore shune
       socket.bargeIn();
+      void window.siyaDesktop?.stopAutomation(); // Speaking interrupts the current desktop task too.
       express("listening", "", { keep: true });
     },
     onSpeechEnd: (wav) => {

@@ -225,8 +225,7 @@ async function execute(action, mainWindow) {
       const tool = await inputTool();
       const button = action.button === 'right' ? (tool === 'ydotool' ? '0xC1' : '3') : action.button === 'middle' ? (tool === 'ydotool' ? '0xC2' : '2') : (tool === 'ydotool' ? '0xC0' : '1');
       const count = action.double ? '2' : '1';
-      if (tool === 'ydotool') await run(tool, ['click', '--repeat', count, button]);
-      else await run(tool, ['click', '--repeat', count, button]);
+      await run(tool, ['click', '--repeat', count, button]);
       return 'Clicked the ' + (action.button || 'left') + ' mouse button.';
     }
 
@@ -268,9 +267,10 @@ async function execute(action, mainWindow) {
       const tool = await inputTool();
       const amount = Math.max(1, Math.min(20, Number(action.amount) || 3));
       if (tool === 'ydotool') {
-        const horizontal = action.direction === 'left' || action.direction === 'right';
-        const delta = action.direction === 'up' || action.direction === 'left' ? -amount : amount;
-        await run(tool, ['mousemove', '--wheel', horizontal ? String(delta) : '0', horizontal ? '0' : String(delta)]);
+        // Linux wheel axes: positive is up / right. -x/-y keep negative numbers from being read as flags.
+        const x = action.direction === 'right' ? amount : action.direction === 'left' ? -amount : 0;
+        const y = action.direction === 'up' ? amount : x === 0 ? -amount : 0;
+        await run(tool, ['mousemove', '--wheel', '-x', String(x), '-y', String(y)]);
       } else {
         const button = action.direction === 'up' ? '4' : action.direction === 'left' ? '6' : action.direction === 'right' ? '7' : '5';
         await run(tool, ['click', '--repeat', String(amount), button]);
@@ -288,7 +288,7 @@ async function execute(action, mainWindow) {
     case 'close_window': {
       const tool = await inputTool();
       if (tool === 'ydotool') await pressWaylandCombo(WAYLAND_HOTKEYS.close_window);
-      else await run(tool, ['getactivewindow', 'windowclose']);
+      else await run(tool, ['key', '--clearmodifiers', 'alt+F4']); // app nije save korte bolte parbe
       return 'Requested the active window to close.';
     }
 
@@ -319,9 +319,13 @@ async function execute(action, mainWindow) {
   }
 }
 
-function registerAutomation(isTrustedAppUrl, getMainWindow) {
+// Ei action gulo je window samne ache tar upor kaj kore
+const INPUT_ACTIONS = ['move_mouse', 'drag_mouse', 'click', 'type_text', 'press_key', 'hotkey', 'scroll', 'select_all', 'close_window'];
+
+function registerAutomation(isTrustedAppUrl, getMainWindow, getOutOfTheWay) {
   ipcMain.handle('siya:automation', async (event, action) => {
     trusted(event, isTrustedAppUrl);
+    if (INPUT_ACTIONS.includes(action?.type)) await getOutOfTheWay();
     return { success: true, message: await execute(action, getMainWindow()) };
   });
 

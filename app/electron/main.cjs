@@ -52,6 +52,14 @@ function configureMediaPermissions() {
   )
 }
 
+// Siya'r window samne thakle screenshot e shudhu Siya ke dekhe, ar type/click Siya'r vitorei jay.
+// Tai screen dekha ba control korar age window namiye dei (taskbar theke abar tola jay).
+async function getOutOfTheWay() {
+  if (!mainWindow?.isFocused()) return
+  mainWindow.minimize()
+  await new Promise((done) => setTimeout(done, 600))
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -67,7 +75,8 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      webSecurity: true
+      webSecurity: true,
+      backgroundThrottling: false // minimize thakleo mic ar automation cholbe
     }
   })
 
@@ -103,8 +112,8 @@ function createWindow() {
 app.whenReady().then(() => {
   configureMediaPermissions()
   registerDesktopTasks(isTrustedAppUrl) // Safe desktop actions register
-  registerAutomation(isTrustedAppUrl, () => mainWindow) // GUI automation IPC register
-  registerScreenCapture(isTrustedAppUrl) // Screen capture IPC register
+  registerAutomation(isTrustedAppUrl, () => mainWindow, getOutOfTheWay) // GUI automation IPC register
+  registerScreenCapture(isTrustedAppUrl, getOutOfTheWay) // Screen capture IPC register
   createWindow()
 
   app.on('activate', () => {

@@ -24,6 +24,7 @@ import { GoogleGenAI, ThinkingLevel, type Content, type Part } from "@google/gen
 import { WebSocketServer, WebSocket } from "ws"; // WebSocket library
 import env from "../configs/config.js"; // .env value
 import { SYSTEM_PROMPT } from "../services/gemini.service.js"; // Siya'r personality
+import { parseReplyHead } from "./parse-reply.js"; // <heard> ar [mood] tag
 
 const WS_PATH = "/ws/assistant"; // WebSocket er thikana
 const MAX_PAYLOAD = 15 * 1024 * 1024; // sobcheye boro message 15 MB
@@ -166,7 +167,8 @@ const answer = async (ws: WebSocket, memory: Memory, input: string | Part, signa
     let heard = isVoice ? "" : input; // user ki bollo
     let reply = ""; // Siya ki bollo
     let buffer = ""; // je lekha ekhono bola hoy ni
-    let stage: "heard" | "tag" | "text" = isVoice ? "heard" : "tag"; // reply er kon ongsho porchi
+    let headDone = false; // <heard> ar [mood] pora sesh?
+    let ignored = false; // shudhu noise chhilo?
     let queue = Promise.resolve(); // voice serial e pathanor line
     let first = true; // prothom line?
     let started = Date.now(); // reply shuru'r shomoy
@@ -205,35 +207,24 @@ const answer = async (ws: WebSocket, memory: Memory, input: string | Part, signa
     };
 
     const feed = (text: string, end = false) => { // Gemini theke asha lekha porashona
-        if (stage === "text") return void (text && heard && take(text)); // shoja reply
+        if (ignored) return;
+        if (headDone) return void (text && take(text)); // shoja reply
         buffer += text;
-        if (stage === "heard") {
-            const match = buffer.match(/<heard>([\s\S]*?)<\/heard>\s*/);
-            const missing = !"<heard>".startsWith(buffer.trimStart().slice(0, 7)); // model tag dey ni
-            if (!match && !missing && !end) return; // aro lekha asuk
-            heard = match ? match[1]!.trim() : missing ? "(voice message)" : "";
-            buffer = match ? buffer.slice(match.index! + match[0].length) : missing ? buffer : "";
-            if (!heard || (isVoice && OTHER_LANGUAGE.test(heard))) { // noise ba onno bhasha
-                heard = "";
-                buffer = "";
-                stage = "text";
+        const head = parseReplyHead(buffer, isVoice, end);
+        if (!head) return; // aro lekha asuk
+        headDone = true;
+        buffer = "";
+        if (isVoice) {
+            heard = head.heard;
+            if (!heard || OTHER_LANGUAGE.test(heard)) { // noise ba onno bhasha
+                ignored = true;
                 return;
             }
             send(ws, { type: "user", text: heard }); // chat e apnar kotha
-            const quietRequest = /\b(stop talking|be quiet|don't talk|do not talk)\b|চুপ থাকো|চুপ করো|চুপ থাক|কথা বলো না|chup thako|chup koro|kotha bolo na|चुप रहो|चुप करो|बात मत करो/i.test(heard);
-            memory.quietMode = quietRequest;
-            stage = "tag";
+            memory.quietMode = /\b(stop talking|be quiet|don't talk|do not talk)\b|চুপ থাকো|চুপ করো|চুপ থাক|কথা বলো না|chup thako|chup koro|kotha bolo na|चुप रहो|चुप करो|बात मत करो/i.test(heard);
         }
-        if (stage === "tag") {
-            const match = buffer.match(/^\s*\[(\w+)\]\s*/); // [cute] er moto mood
-            if (!match && !end && buffer.length < 30) return;
-            const name = match && EXPRESSIONS.includes(match[1]!) ? match[1]! : "smiling";
-            send(ws, { type: "expression", name });
-            const rest = buffer.slice(match?.[0].length ?? 0);
-            buffer = "";
-            stage = "text";
-            if (rest) take(rest);
-        }
+        send(ws, { type: "expression", name: EXPRESSIONS.includes(head.mood) ? head.mood : "smiling" });
+        if (head.rest) take(head.rest);
     };
 
     try {
@@ -255,7 +246,7 @@ const answer = async (ws: WebSocket, memory: Memory, input: string | Part, signa
 };
 
 // Gemini Vision screenshot theke limited, safe UI action plan banay.
-const createVisualPlan = async (task: string, image: string, width: number, height: number) => {
+const createVisualPlan = async (task: string, image: string, width: number, height: number, language: string) => {
     const prompt = `You are Siya's visual desktop-control planner. You control a real Linux desktop through visible mouse and keyboard events.
 USER REQUEST: ${task}
 CURRENT SCREENSHOT: the attached image is the latest captured desktop, exactly ${width} x ${height} pixels.
@@ -280,10 +271,11 @@ SAFETY:
 - If the target is ambiguous, hidden, blocked, or not identifiable with confidence, return no actions and ask a concise clarification.
 - Do not fabricate controls, labels, coordinates or success.
 
-VERIFICATION MODE:
-- If USER REQUEST starts with "VERIFY_ONLY:", do not execute actions; return actions:[].
-- Set complete=true only when the screenshot visibly proves the user's requested outcome. Otherwise set complete=false and state the exact remaining step/blocker.
-- For normal mode, set complete=true when the task is a read-only screen inspection and you have summarized what is visible, or when no action is needed because the requested outcome is already visibly true. Otherwise complete=false and provide the next safe actions.
+MULTI-STEP TASKS:
+- USER REQUEST may end with "STEPS ALREADY PERFORMED". Do not repeat them blindly; check the screenshot and continue with what remains.
+- Set complete=true, with actions:[], only when the screenshot visibly shows the requested outcome.
+- The request may be in English, Bengali, Hindi or romanized Bengali. Write "explanation" in ${language === "bn" ? "Bengali" : language === "hi" ? "Hindi" : "English"}.
+- Set complete=true when the task is a read-only screen inspection and you have summarized what is visible, or when no action is needed because the requested outcome is already visibly true. Otherwise complete=false and provide the next safe actions.
 Do not output markdown or prose outside the JSON object.`;
 
     const response = await gemini.models.generateContent({
@@ -302,7 +294,6 @@ Do not output markdown or prose outside the JSON object.`;
     const json = raw.replace(/^\`\`\`(?:json)?\s*/i, "").replace(/\s*\`\`\`$/, "");
     const parsed = JSON.parse(json) as { complete?: unknown; explanation?: unknown; actions?: unknown };
     if (!Array.isArray(parsed.actions) || parsed.actions.length > 8) throw new Error("Gemini Vision returned an invalid action plan.");
-    if (task.startsWith("VERIFY_ONLY:") && parsed.actions.length !== 0) throw new Error("Visual verification is read-only and cannot execute actions.");
 
     const inside = (x: unknown, max: number) => Number.isInteger(x) && Number(x) >= 0 && Number(x) < max;
     const actions: Array<Record<string, unknown>> = [];
@@ -334,7 +325,7 @@ Do not output markdown or prose outside the JSON object.`;
                 actions.push({ type: "type_text", text: item.text });
                 break;
             case "press_key":
-                if (!["Enter", "Escape", "Tab", "space", "BackSpace", "Delete", "Up", "Down", "Left", "Right", "Home", "End"].includes(item.key)) throw new Error("Vision returned an unsupported key.");
+                if (!["Enter", "Escape", "Tab", "space", "BackSpace", "Up", "Down", "Left", "Right", "Home", "End"].includes(item.key)) throw new Error("Vision returned an unsupported key.");
                 actions.push({ type: "press_key", key: item.key });
                 break;
             case "hotkey":
@@ -493,7 +484,7 @@ const createChatSocket = (server: http.Server) => {
                     return send(ws, { type: "error", message: "Invalid visual task or screen image." });
                 }
                 void run(async (signal) => {
-                    const plan = await createVisualPlan(task, image, width, height);
+                    const plan = await createVisualPlan(task, image, width, height, language);
                     if (signal.aborted) return;
                     send(ws, { type: "visual_plan", plan });
                 });

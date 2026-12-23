@@ -5,22 +5,17 @@ export function parseDesktopCommand(input: string): DesktopCommand | null {
   const text = input.trim(); // Extra space baad
   const lower = text.toLowerCase(); // Case-insensitive matching
 
-  // Task 1: Desktop/Downloads/Documents/Home folder open.
-  if (/\b(open|show|go to)\b.*\b(desktop|downloads|documents|home)\b/.test(lower)
-      || /(desktop|downloads|documents|home)\s+(folder\s+)?(open|kholo|khul[e]?\s*dao|khule\s*dao)/i.test(text)
-      || /ডেস্কটপ.*(খোলো|খুলে দাও)/.test(text)) {
-    const folder = /downloads|download/i.test(lower) ? 'downloads'
-      : /documents|document/i.test(lower) ? 'documents'
-      : /\bhome\b/i.test(lower) ? 'home' : 'desktop';
-    return { type: 'open_folder', folder };
+  // Task 1: Desktop/Downloads/Documents/Home folder open. Puro line ta command hote hobe.
+  const folder = lower.match(/^(?:open|show|go to)\s+(?:(?:the|my)\s+)?(desktop|downloads?|documents?|home)(?:\s+folder)?$/);
+  if (folder) {
+    const name = folder[1]!.startsWith('download') ? 'downloads'
+      : folder[1]!.startsWith('document') ? 'documents'
+      : folder[1] === 'home' ? 'home' : 'desktop';
+    return { type: 'open_folder', folder: name };
   }
 
   // Task 2: Calculator application open.
-  if (/\b(open|launch|start)\b.*\b(calculator|calc)\b/.test(lower)
-      || /calculator\s+(open|chalu|koro)|calculator\s+kholo/i.test(text)
-      || /ক্যালকুলেটর.*(খোলো|চালু)/.test(text)) {
-    return { type: 'open_calculator' };
-  }
+  if (/^(open|launch|start)\s+(?:the\s+)?(calculator|calc)$/.test(lower)) return { type: 'open_calculator' };
 
   // Task 3: Text file create; file name must end with .txt.
   const fileName = text.match(/([a-zA-Z0-9][a-zA-Z0-9 _().-]{0,70}\.txt)\b/i);

@@ -70,8 +70,7 @@
       "executableName": "siya",
       "synopsis": "Siya personal AI voice assistant",
       "description": "Siya personal AI voice assistant with desktop actions, voice and chat.",
-      "maintainer": "GHS Julian",
-      "icon": "build/icon.svg"
+      "maintainer": "GHS Julian"
     },
     "deb": {
       "priority": "optional",

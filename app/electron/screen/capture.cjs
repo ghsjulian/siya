@@ -23,11 +23,13 @@ async function saveRestoreToken(token) {
   await fs.writeFile(tokenFile(), encrypted, { mode: 0o600 });
 }
 
-function registerScreenCapture(isTrustedAppUrl) {
+function registerScreenCapture(isTrustedAppUrl, getOutOfTheWay) {
   ipcMain.handle('siya:screen-capture', async (event) => {
     if (event.senderFrame !== event.sender.mainFrame || !isTrustedAppUrl(event.senderFrame?.url || '')) {
       throw new Error('Untrusted window. Screen capture was blocked.');
     }
+
+    await getOutOfTheWay();
 
     // On Wayland this opens the OS screen/window sharing picker the first time.
     const restoreToken = await readRestoreToken();
@@ -61,8 +63,9 @@ function registerScreenCapture(isTrustedAppUrl) {
     const display = screen.getAllDisplays().find((item) => String(item.id) === source.display_id) || screen.getPrimaryDisplay();
     const maxWidth = Math.max(1, Math.round(display.bounds.width * display.scaleFactor));
     const maxHeight = Math.max(1, Math.round(display.bounds.height * display.scaleFactor));
-    // Set only width so Electron preserves the screenshot's original aspect ratio.
-    const image = source.thumbnail.resize({ width: 1600, quality: 'good' });
+    // The thumbnail already fits inside 1600x900. Upscaling it made 16:10 screens taller than
+    // 900px, which the server rejects.
+    const image = source.thumbnail;
     const pngSize = image.getSize();
     const jpeg = image.toJPEG(72);
 

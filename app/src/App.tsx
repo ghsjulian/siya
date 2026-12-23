@@ -8,16 +8,17 @@ import useVoice from "./hooks/useVoice";
 import Loader from "./components/Loader";
 import { useEmotion, type ExpressionName } from "./emotions";
 import useSocket from "./hooks/useSocket";
-import { parseDesktopCommand } from "./desktop/command-parser";
-import { parseAutomationCommand } from "./desktop/automation-parser";
+import { parseCommands } from "./desktop/plan";
 import type { ScreenCapture, VisualPlan } from "./types/desktop";
+
+const MAX_ROUNDS = 8; // visual task e sobcheye beshi koto bar screen dekhe kaj korbe
+const pause = (ms: number) => new Promise((done) => window.setTimeout(done, ms));
 
 const App: React.FC = () => {
   const { isChat, toggleChat, modelStatus, setModelStatus } = useApp(); // chat, model status
   const { expression, express, stop } = useEmotion(); // Siya'r pose ar face
   const [isClosing, setClosing] = useState(false); // chat bondho howar animation cholche?
   const [manualMicOff, setManualMicOff] = useState(false); // do not auto-restart after the user stops the mic
-  const [offlineRequested, setOfflineRequested] = useState(false);
   const [desktopNotice, setDesktopNotice] = useState(""); // Desktop task-er result dekhanor jonno
 
   const socketStopRef = React.useRef<(() => void) | null>(null);
@@ -27,7 +28,8 @@ const App: React.FC = () => {
   const visualTaskRef = React.useRef<((task: string, capture: ScreenCapture) => boolean) | null>(null);
   const visualPlanRef = React.useRef<((plan: VisualPlan) => void) | null>(null);
   const lastCaptureRef = React.useRef<ScreenCapture | null>(null);
-  const visualTaskStateRef = React.useRef<{ task: string; verifying: boolean; requestId: number; attempt: number } | null>(null);
+  const offlineRef = React.useRef<(() => void) | null>(null);
+  const visualTaskStateRef = React.useRef<{ task: string; requestId: number; round: number; done: string[] } | null>(null);
   const visualCancelledRef = React.useRef(false);
   const visualRequestIdRef = React.useRef(0);
 
@@ -68,56 +70,61 @@ const App: React.FC = () => {
       return false; // Let Gemini answer now that voice output is enabled again.
     }
 
-    const action = parseAutomationCommand(text);
-    const desktopCommand = parseDesktopCommand(text);
-    if ((!action && !desktopCommand) || !window.siyaDesktop?.isDesktop) return false;
-
-    // Visual request hole OS picker diye screen capture permission niye Gemini Vision-e pathai.
-    if (action?.type === "visual_task") {
-      const requestId = ++visualRequestIdRef.current;
-      visualCancelledRef.current = false;
-      visualTaskStateRef.current = { task: action.task, verifying: false, requestId, attempt: 0 };
-      setDesktopNotice("Please allow Siya to view the screen in the system sharing dialog...");
-      void (async () => {
-        try {
-          const capture = await window.siyaDesktop!.captureScreen();
-          if (visualCancelledRef.current || requestId !== visualRequestIdRef.current) return;
-          lastCaptureRef.current = capture;
-          setDesktopNotice("Screen shared. Asking Siya to inspect the visible interface...");
-          if (!visualTaskRef.current?.(action.task, capture)) {
-            throw new Error("Could not send the screen image to the assistant server.");
-          }
-        } catch (error) {
-          visualTaskStateRef.current = null;
-          const message = error instanceof Error ? error.message : "Unknown screen capture error";
-          setDesktopNotice("Visual task failed: " + message);
-          window.setTimeout(() => setDesktopNotice(""), 9000);
-        }
-      })();
-      return true;
+    const steps = parseCommands(text); // ek ba onek dhap
+    if (!steps.length) return false; // sadharon golpo, Gemini uttor dibe
+    if (!window.siyaDesktop?.isDesktop) {
+      setDesktopNotice("Desktop control works only in the Siya desktop app (npm run dev:electron).");
+      window.setTimeout(() => setDesktopNotice(""), 7000);
+      return false;
     }
 
+    const requestId = ++visualRequestIdRef.current;
+    visualCancelledRef.current = false;
+    const stopped = () => visualCancelledRef.current || requestId !== visualRequestIdRef.current;
+
+    // Screen capture kore Gemini Vision-e pathai.
+    const startVisual = async (task: string) => {
+      visualTaskStateRef.current = { task, requestId, round: 1, done: [] };
+      setDesktopNotice("Please allow Siya to view the screen in the system sharing dialog...");
+      try {
+        const capture = await window.siyaDesktop!.captureScreen();
+        if (stopped()) return;
+        lastCaptureRef.current = capture;
+        setDesktopNotice("Screen shared. Looking at it...");
+        if (!visualTaskRef.current?.(task, capture)) throw new Error("Could not send the screen image to the assistant server.");
+      } catch (error) {
+        visualTaskStateRef.current = null;
+        setDesktopNotice("Visual task failed: " + (error instanceof Error ? error.message : "Unknown screen capture error"));
+        window.setTimeout(() => setDesktopNotice(""), 9000);
+      }
+    };
+
+    visualTaskStateRef.current = null;
     setDesktopNotice("Siya is working...");
-    // Execute in background; return immediately so Gemini speech is cancelled before it repeats the command.
+    // Background e ekta ekta dhap; sathe sathe return kori jate Gemini command ta abar na bole.
     void (async () => {
       try {
-        const result = action
-          ? await window.siyaDesktop!.automate(action)
-          : await window.siyaDesktop!.runTask(desktopCommand!);
-        setDesktopNotice(result.message);
-        // Opening a known folder starts a guided, multi-turn desktop task.
-        if (desktopCommand?.type === "open_folder" && result.success) {
-          const folderLabel = desktopCommand.folder.charAt(0).toUpperCase() + desktopCommand.folder.slice(1);
-          const followUp = languageRef.current === "bn"
-            ? `${folderLabel} ফোল্ডারটি খুলেছি। এখানে কী করতে চাও?`
-            : languageRef.current === "hi"
-              ? `${folderLabel} फ़ोल्डर खुल गया है। यहाँ क्या करना चाहोगे?`
-              : `${folderLabel} folder opened. What would you like me to do here?`;
-          speakTextRef.current?.(followUp);
+        for (const [index, step] of steps.entries()) {
+          if (index) await pause(1500); // ager window khulte dei
+          if (stopped()) return;
+          if (step.kind === "action" && step.action.type === "visual_task") return await startVisual(step.action.task);
+          const result = step.kind === "task"
+            ? await window.siyaDesktop!.runTask(step.command)
+            : await window.siyaDesktop!.automate(step.action);
+          setDesktopNotice(result.message);
+          // Opening a known folder starts a guided, multi-turn desktop task.
+          if (steps.length === 1 && step.kind === "task" && step.command.type === "open_folder" && result.success) {
+            const folderLabel = step.command.folder.charAt(0).toUpperCase() + step.command.folder.slice(1);
+            const followUp = languageRef.current === "bn"
+              ? `${folderLabel} ফোল্ডারটি খুলেছি। এখানে কী করতে চাও?`
+              : languageRef.current === "hi"
+                ? `${folderLabel} फ़ोल्डर खुल गया है। यहाँ क्या करना चाहोगे?`
+                : `${folderLabel} folder opened. What would you like me to do here?`;
+            speakTextRef.current?.(followUp);
+          }
         }
       } catch (error) {
-        const message = error instanceof Error ? error.message : "Unknown desktop error";
-        setDesktopNotice("Could not complete the task: " + message);
+        setDesktopNotice("Could not complete the task: " + (error instanceof Error ? error.message : "Unknown desktop error"));
       }
       window.setTimeout(() => setDesktopNotice(""), 7000);
     })();
@@ -142,7 +149,7 @@ const App: React.FC = () => {
     onUser: (text) => handleDesktopCommand(text), // Return true when handled locally.
     onVisualPlan: (plan) => visualPlanRef.current?.(plan), // Execute Gemini Vision plan locally.
     onIdle: stop, // kotha sesh hole default pose
-    onOffline: () => setOfflineRequested(true),
+    onOffline: () => offlineRef.current?.(),
     onError: (message) => {
       setDesktopNotice(message);
       visualTaskStateRef.current = null;
@@ -152,101 +159,68 @@ const App: React.FC = () => {
   });
 
   // Keep command handlers connected to the latest socket functions.
-  socketStopRef.current = () => {
-    visualRequestIdRef.current += 1;
-    visualCancelledRef.current = true;
-    visualTaskStateRef.current = null;
-    socket.bargeIn(); // Stop Siya's current speech and Gemini generation.
-    void window.siyaDesktop?.stopAutomation(); // Stop active mouse/keyboard task.
-  };
-  muteRef.current = socket.setMuted; // Mic remains active while speaker is muted.
-  speakTextRef.current = socket.speakText;
-  languageRef.current = socket.language;
-  visualTaskRef.current = socket.sendVisualTask; // Send screenshots to remote vision model.
+  useEffect(() => {
+    socketStopRef.current = () => {
+      visualRequestIdRef.current += 1;
+      visualCancelledRef.current = true;
+      visualTaskStateRef.current = null;
+      socket.bargeIn(); // Stop Siya's current speech and Gemini generation.
+      void window.siyaDesktop?.stopAutomation(); // Stop active mouse/keyboard task.
+    };
+    muteRef.current = socket.setMuted; // Mic remains active while speaker is muted.
+    speakTextRef.current = socket.speakText;
+    languageRef.current = socket.language;
+    visualTaskRef.current = socket.sendVisualTask; // Send screenshots to remote vision model.
 
-  // Vision plan-er prottekta action validate kore Electron engine-e sequentially chalai.
-  visualPlanRef.current = (plan) => {
-    void (async () => {
-      try {
-        const state = visualTaskStateRef.current;
-        if (!state || state.requestId !== visualRequestIdRef.current || visualCancelledRef.current) return;
-        if (state.verifying) {
-          if (plan.complete) {
-            visualTaskStateRef.current = null;
-            setDesktopNotice("Verified complete: " + plan.explanation);
-            speakTextRef.current?.(plan.explanation);
-            window.setTimeout(() => setDesktopNotice(""), 9000);
-            return;
-          }
-
-          // Bounded observe-act-verify loop: re-plan from a fresh screenshot twice.
-          if (state.attempt < 2 && lastCaptureRef.current) {
-            const nextState = { ...state, verifying: false, attempt: state.attempt + 1 };
-            visualTaskStateRef.current = nextState;
-            setDesktopNotice("Not complete yet. Re-scanning the window (" + (nextState.attempt + 1) + "/3)...");
-            if (!visualTaskRef.current?.(state.task, lastCaptureRef.current)) {
-              throw new Error("Could not send the updated screenshot for another attempt.");
-            }
-            return;
-          }
-
-          visualTaskStateRef.current = null;
-          setDesktopNotice("Not fully verified: " + plan.explanation);
-          speakTextRef.current?.("I could not fully verify that. " + plan.explanation);
-          window.setTimeout(() => setDesktopNotice(""), 9000);
-          return;
-        }
-
-        if (plan.complete) {
-          visualTaskStateRef.current = null;
-          setDesktopNotice("Screen scan: " + plan.explanation);
-          speakTextRef.current?.(plan.explanation);
-          window.setTimeout(() => setDesktopNotice(""), 9000);
-          return;
-        }
-
-        if (!plan.actions.length) {
-          visualTaskStateRef.current = null;
-          setDesktopNotice(plan.explanation || "I could not find a safe visible action.");
-          if (plan.explanation) speakTextRef.current?.(plan.explanation);
-          window.setTimeout(() => setDesktopNotice(""), 9000);
-          return;
-        }
-
-        setDesktopNotice(plan.explanation || "I found the requested control. Working...");
-        const capture = lastCaptureRef.current;
-        for (const action of plan.actions) {
-          if (visualCancelledRef.current || state.requestId !== visualRequestIdRef.current) throw new Error("Stopped by the user.");
-          // Gemini coordinates are based on the resized screenshot; convert them to display pixels.
-          const sx = capture ? capture.screenWidth / capture.width : 1;
-          const sy = capture ? capture.screenHeight / capture.height : 1;
-          const scaled = action.type === "move_mouse"
-            ? { ...action, x: Math.round(action.x * sx), y: Math.round(action.y * sy) }
-            : action.type === "drag_mouse"
-              ? { ...action, fromX: Math.round(action.fromX * sx), fromY: Math.round(action.fromY * sy), toX: Math.round(action.toX * sx), toY: Math.round(action.toY * sy) }
-              : action;
-          await window.siyaDesktop!.automate(scaled);
-        }
-        if (visualCancelledRef.current || state.requestId !== visualRequestIdRef.current) throw new Error("Stopped by the user.");
-
-        // Take another screenshot and ask Gemini to verify the result without further actions.
-        const task = state?.task || "the requested desktop task";
-        const verificationCapture = await window.siyaDesktop!.captureScreen();
-        if (visualCancelledRef.current || state.requestId !== visualRequestIdRef.current) throw new Error("Stopped by the user.");
-        lastCaptureRef.current = verificationCapture;
-        visualTaskStateRef.current = { task, verifying: true, requestId: state.requestId, attempt: state.attempt };
-        if (!visualTaskRef.current?.("VERIFY_ONLY: Check whether this task is now complete: " + task, verificationCapture)) {
-          throw new Error("The task ran, but its result could not be sent for visual verification.");
-        }
-        setDesktopNotice("Actions completed. Checking the screen...");
-      } catch (error) {
+    // Screen dekho -> kaj koro -> abar dekho, kaj sesh na howa porjonto.
+    visualPlanRef.current = (plan) => {
+      const state = visualTaskStateRef.current;
+      if (!state || state.requestId !== visualRequestIdRef.current || visualCancelledRef.current) return;
+      const stopped = () => visualCancelledRef.current || state.requestId !== visualRequestIdRef.current;
+      const finish = (notice: string, say?: string) => {
         visualTaskStateRef.current = null;
-        const message = error instanceof Error ? error.message : "Unknown automation error";
-        setDesktopNotice("Visual automation stopped: " + message);
-      }
-      window.setTimeout(() => setDesktopNotice(""), 9000);
-    })();
-  };
+        setDesktopNotice(notice);
+        if (say) speakTextRef.current?.(say);
+        window.setTimeout(() => setDesktopNotice(""), 9000);
+      };
+
+      if (plan.complete) return finish("Done: " + plan.explanation, plan.explanation);
+      if (!plan.actions.length) return finish(plan.explanation || "I could not find a safe visible action.", plan.explanation);
+      if (state.round > MAX_ROUNDS) return finish("Stopped after " + MAX_ROUNDS + " steps: " + plan.explanation);
+
+      void (async () => {
+        try {
+          setDesktopNotice(plan.explanation || "Working...");
+          const capture = lastCaptureRef.current;
+          for (const action of plan.actions) {
+            if (stopped()) return;
+            // Gemini coordinates are based on the screenshot; convert them to display pixels.
+            const sx = capture ? capture.screenWidth / capture.width : 1;
+            const sy = capture ? capture.screenHeight / capture.height : 1;
+            const scaled = action.type === "move_mouse"
+              ? { ...action, x: Math.round(action.x * sx), y: Math.round(action.y * sy) }
+              : action.type === "drag_mouse"
+                ? { ...action, fromX: Math.round(action.fromX * sx), fromY: Math.round(action.fromY * sy), toX: Math.round(action.toX * sx), toY: Math.round(action.toY * sy) }
+                : action;
+            await window.siyaDesktop!.automate(scaled);
+            await pause(250);
+          }
+          await pause(900); // screen update hote dei
+          if (stopped()) return;
+          const next = await window.siyaDesktop!.captureScreen();
+          if (stopped()) return;
+          lastCaptureRef.current = next;
+          const done = [...state.done, plan.explanation].slice(-4);
+          visualTaskStateRef.current = { ...state, round: state.round + 1, done };
+          if (!visualTaskRef.current?.(`${state.task.slice(0, 600)}\nSTEPS ALREADY PERFORMED: ${done.join(" | ").slice(0, 500)}`, next)) {
+            throw new Error("Could not send the new screenshot.");
+          }
+        } catch (error) {
+          if (!stopped()) finish("Visual automation stopped: " + (error instanceof Error ? error.message : "Unknown automation error"));
+        }
+      })();
+    };
+  });
 
   // mic: button click korle shuru hoy; turn-er majhe listening chalu thake
   const voice = useVoice({
@@ -276,11 +250,11 @@ const App: React.FC = () => {
   }, [express]);
 
   useEffect(() => {
-    if (!offlineRequested) return;
-    setManualMicOff(true);
-    voice.stop();
-    setOfflineRequested(false);
-  }, [offlineRequested, voice.stop]);
+    offlineRef.current = () => { // farewell sesh: mic bondho
+      setManualMicOff(true);
+      voice.stop();
+    };
+  });
 
   // ready na howa porjonto loading
   const modelReady = modelStatus === "VRM READY";

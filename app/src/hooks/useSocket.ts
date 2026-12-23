@@ -191,17 +191,9 @@ const useSocket = (handlers: SocketHandlers = {}) => {
         }
         if (msg.type === "done") {
           endReply();
-          if (idleReplyRef.current) {
-            idleReplyRef.current = false;
-            if (idleTimeoutRef.current !== null) window.clearTimeout(idleTimeoutRef.current);
-            idleTimeoutRef.current = window.setTimeout(() => {
-              if (wsRef.current?.readyState === WebSocket.OPEN) {
-                replyingRef.current = true;
-                setThinking(true);
-                wsRef.current.send(JSON.stringify({ type: "offline" }));
-              }
-            }, 10000);
-          }
+          // The 10-second check-in must not turn the microphone off.
+          // Keep listening until the user explicitly turns the mic off.
+          if (idleReplyRef.current) idleReplyRef.current = false;
           checkIdle();
         }
         if (msg.type === "idle_suppressed") {

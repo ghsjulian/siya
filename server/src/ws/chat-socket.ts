@@ -260,6 +260,7 @@ Return JSON only:
 
 VISUAL REASONING:
 - Inspect the entire screenshot first: identify the active application/window, page, dialogs, toolbars, tabs, controls and visible text.
+- For read-only requests such as scan, inspect, describe, read, or tell the user what is visible, do not click anything. Return actions:[] and complete:true with a concise, useful summary of the visible window/page.
 - Resolve the user's named target by its visible label, icon, role and context. Match the exact target, not a visually similar control.
 - Coordinates are screenshot pixels; origin is top-left. Aim at the center of the control's clickable area.
 - For a target click, explicitly move_mouse to the target coordinates immediately before click. For double click use click with double=true.
@@ -278,7 +279,7 @@ SAFETY:
 VERIFICATION MODE:
 - If USER REQUEST starts with "VERIFY_ONLY:", do not execute actions; return actions:[].
 - Set complete=true only when the screenshot visibly proves the user's requested outcome. Otherwise set complete=false and state the exact remaining step/blocker.
-- For normal mode, set complete=true only if no action is needed because the requested outcome is already visibly true. Otherwise complete=false and provide the next safe actions.
+- For normal mode, set complete=true when the task is a read-only screen inspection and you have summarized what is visible, or when no action is needed because the requested outcome is already visibly true. Otherwise complete=false and provide the next safe actions.
 Do not output markdown or prose outside the JSON object.`;
 
     const response = await gemini.models.generateContent({

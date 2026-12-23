@@ -142,11 +142,16 @@ const ask = async (contents: Content[], language: Language) => {
     }
 };
 
-const VOICE_RULE = (language: Language) => `This is Julian's voice message. First transcribe his exact words inside <heard>...</heard>. Then answer only in ${LANGUAGE_NAMES[language]}. If he speaks another language, do not answer the content; kindly ask him in ${LANGUAGE_NAMES[language]} to switch to ${LANGUAGE_NAMES[language]}. Never repeat the transcript as part of your answer. Ignore background voices, TV, music and noise. If there is no clear speech, output only <heard></heard>.`;
+const VOICE_RULE = (language: Language) => `This audio is intended to contain one foreground speaker: Julian, the person closest to the microphone. First determine whether there is one clear, continuous foreground speaker.
+- Transcribe only the clear foreground speaker's exact words inside <heard>...</heard>.
+- Ignore distant/background conversations, other people, television, music, fans, keyboard sounds and environmental noise.
+- If multiple people speak at once, the foreground speaker cannot be distinguished, or the audio is mostly noise, do not guess or combine voices. Output only <heard></heard>.
+- Do not invent missing words, repeat a phrase to fill silence, or duplicate words.
+- Then answer the recognized request only in ${LANGUAGE_NAMES[language]}. If the recognized speaker clearly uses another language, kindly ask him in ${LANGUAGE_NAMES[language]} to switch to ${LANGUAGE_NAMES[language]}.
+- Never repeat the transcript as part of your answer.`;
 
 interface Memory {
     history: Content[]; // ager kothabarta
-    clips: Part[]; // je voice er uttor ekhono deya hoy ni
     quietMode: boolean; // suppress automatic check-ins after a quiet request
 }
 
@@ -154,8 +159,9 @@ interface Memory {
 const answer = async (ws: WebSocket, memory: Memory, input: string | Part, signal: AbortSignal, language: Language, idle = false) => {
     const isVoice = typeof input !== "string";
     if (!isVoice && !idle) memory.quietMode = /\b(stop talking|be quiet|don't talk|do not talk)\b|চুপ থাকো|চুপ করো|চুপ থাক|কথা বলো না|chup thako|chup koro|kotha bolo na|चुप रहो|चुप करो|बात मत करो/i.test(input);
-    if (isVoice) memory.clips = [...memory.clips, input].slice(-3); // thema thema bola kotha ek sathe
-    const parts: Part[] = isVoice ? [...memory.clips, { text: VOICE_RULE(language) }] : [{ text: idle ? `Julian has been quiet for a little while. Gently check in with him in one short, affectionate, natural sentence in ${LANGUAGE_NAMES[language]}. Ask what he is doing. Do not mention a timer or say that you are an AI.` : input }];
+    // Each binary WAV is one complete utterance. Never replay prior clips:
+    // doing so caused old commands to be transcribed again on later turns.
+    const parts: Part[] = isVoice ? [input, { text: VOICE_RULE(language) }] : [{ text: idle ? `Julian has been quiet for a little while. Gently check in with him in one short, affectionate, natural sentence in ${LANGUAGE_NAMES[language]}. Ask what he is doing. Do not mention a timer or say that you are an AI.` : input }];
 
     let heard = isVoice ? "" : input; // user ki bollo
     let reply = ""; // Siya ki bollo
@@ -209,7 +215,6 @@ const answer = async (ws: WebSocket, memory: Memory, input: string | Part, signa
             buffer = match ? buffer.slice(match.index! + match[0].length) : missing ? buffer : "";
             if (!heard || (isVoice && OTHER_LANGUAGE.test(heard))) { // noise ba onno bhasha
                 heard = "";
-                memory.clips = [];
                 buffer = "";
                 stage = "text";
                 return;
@@ -245,7 +250,6 @@ const answer = async (ws: WebSocket, memory: Memory, input: string | Part, signa
         if (reply.trim() && !idle) { // idle check-ins are not user conversation history
             memory.history.push({ role: "user", parts: [{ text: heard }] }, { role: "model", parts: [{ text: reply }] });
             memory.history.splice(0, memory.history.length - 30); // shesh 15 ta adan-prodan
-            memory.clips = [];
         }
     }
 };
@@ -371,7 +375,7 @@ const createChatSocket = (server: http.Server) => {
     });
 
     wss.on("connection", (ws) => { // notun client
-        const memory: Memory = { history: [], clips: [], quietMode: false }; // ei client er kotha
+        const memory: Memory = { history: [], quietMode: false }; // ei client er kotha
         let active: AbortController | null = null; // ekhon je reply cholche
         let language: Language = "en"; // default language
 

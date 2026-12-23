@@ -48,6 +48,7 @@ const App: React.FC = () => {
       if (!socket.sendVoice(wav)) stop(); // server na thakle default pose
     },
     onNoise: stop,
+    onAutoStop: stop, // ten seconds of silence automatically turns the mic off
   });
 
   // test: browser console e likhun  express("dance")

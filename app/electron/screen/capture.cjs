@@ -1,0 +1,80 @@
+// Screen capture helper for Wayland and X11 using Electron + PipeWire portal.
+const { app, ipcMain, desktopCapturer, safeStorage, screen } = require('electron');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+
+const TOKEN_FILE = path.join(app.getPath('userData'), 'screen-share-token');
+
+async function readRestoreToken() {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return undefined;
+    const encrypted = await fs.readFile(TOKEN_FILE);
+    return await safeStorage.decryptStringAsync(encrypted);
+  } catch {
+    return undefined;
+  }
+}
+
+async function saveRestoreToken(token) {
+  if (!token || !safeStorage.isEncryptionAvailable()) return;
+  const encrypted = await safeStorage.encryptStringAsync(token);
+  await fs.mkdir(path.dirname(TOKEN_FILE), { recursive: true });
+  await fs.writeFile(TOKEN_FILE, encrypted, { mode: 0o600 });
+}
+
+function registerScreenCapture(isTrustedAppUrl) {
+  ipcMain.handle('siya:screen-capture', async (event) => {
+    if (event.senderFrame !== event.sender.mainFrame || !isTrustedAppUrl(event.senderFrame?.url || '')) {
+      throw new Error('Untrusted window. Screen capture was blocked.');
+    }
+
+    // On Wayland this opens the OS screen/window sharing picker the first time.
+    const restoreToken = await readRestoreToken();
+    let sources;
+    try {
+      sources = await desktopCapturer.getSources({
+        types: ['screen'],
+        thumbnailSize: { width: 1600, height: 900 },
+        fetchWindowIcons: false,
+        persistMode: 'persistent',
+        ...(restoreToken ? { restoreToken } : {})
+      });
+    } catch (error) {
+      await fs.rm(TOKEN_FILE, { force: true });
+      throw new Error('Could not access the screen. Check the Wayland screen-sharing permission and try again. ' + error.message);
+    }
+
+    const source = sources[0];
+    if (!source || source.thumbnail.isEmpty()) {
+      throw new Error('No screen was shared. Please choose a screen in the system picker.');
+    }
+
+    // Keep the OS-issued permission token encrypted for the next screenshot.
+    try {
+      const token = desktopCapturer.getRestoreToken(source.id) || source.restoreToken;
+      await saveRestoreToken(token);
+    } catch {
+      // Capture can still work for this session if persistent tokens are unsupported.
+    }
+
+    const display = screen.getPrimaryDisplay();
+    const maxWidth = Math.max(1, Math.round(display.size.width * display.scaleFactor));
+    const maxHeight = Math.max(1, Math.round(display.size.height * display.scaleFactor));
+    const image = source.thumbnail.resize({
+      width: Math.min(maxWidth, 1600),
+      height: Math.min(maxHeight, 900),
+      quality: 'good'
+    });
+    const pngSize = image.getSize();
+    const jpeg = image.toJPEG(72);
+
+    return {
+      mimeType: 'image/jpeg',
+      data: jpeg.toString('base64'),
+      width: pngSize.width,
+      height: pngSize.height
+    };
+  });
+}
+
+module.exports = registerScreenCapture;

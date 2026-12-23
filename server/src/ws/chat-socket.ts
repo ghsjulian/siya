@@ -283,38 +283,51 @@ Rules:
     if (task.startsWith("VERIFY_ONLY:") && parsed.actions.length !== 0) throw new Error("Visual verification is read-only and cannot execute actions.");
 
     const inside = (x: unknown, max: number) => Number.isInteger(x) && Number(x) >= 0 && Number(x) < max;
-    const actions = parsed.actions.flatMap((item: any) => {
+    const actions: Array<Record<string, unknown>> = [];
+    for (const item of parsed.actions as any[]) {
         if (!item || typeof item !== "object" || typeof item.type !== "string") throw new Error("Invalid visual action.");
         switch (item.type) {
             case "move_mouse":
                 if (!inside(item.x, width) || !inside(item.y, height)) throw new Error("Vision returned out-of-screen coordinates.");
-                return { type: "move_mouse", x: item.x, y: item.y };
+                actions.push({ type: "move_mouse", x: item.x, y: item.y });
+                break;
             case "click": {
                 if (!["left", "right", "middle", undefined].includes(item.button)) throw new Error("Invalid mouse button.");
                 const click = { type: "click", button: item.button || "left", double: item.double === true };
-                if (item.x === undefined && item.y === undefined) return click;
+                if (item.x === undefined && item.y === undefined) {
+                    actions.push(click);
+                    break;
+                }
                 if (!inside(item.x, width) || !inside(item.y, height)) throw new Error("Vision returned invalid click coordinates.");
-                return [{ type: "move_mouse", x: item.x, y: item.y }, click];
+                actions.push({ type: "move_mouse", x: item.x, y: item.y });
+                actions.push(click);
+                break;
             }
             case "drag_mouse":
                 if (![item.fromX, item.fromY, item.toX, item.toY].every((v: unknown, i: number) => inside(v, i % 2 === 0 ? width : height))) throw new Error("Vision returned invalid drag coordinates.");
-                return { type: "drag_mouse", fromX: item.fromX, fromY: item.fromY, toX: item.toX, toY: item.toY };
+                actions.push({ type: "drag_mouse", fromX: item.fromX, fromY: item.fromY, toX: item.toX, toY: item.toY });
+                break;
             case "type_text":
                 if (typeof item.text !== "string" || !item.text.length || item.text.length > 400) throw new Error("Vision returned invalid text.");
-                return { type: "type_text", text: item.text };
+                actions.push({ type: "type_text", text: item.text });
+                break;
             case "press_key":
                 if (!["Enter", "Escape", "Tab", "space", "BackSpace", "Delete", "Up", "Down", "Left", "Right", "Home", "End"].includes(item.key)) throw new Error("Vision returned an unsupported key.");
-                return { type: "press_key", key: item.key };
+                actions.push({ type: "press_key", key: item.key });
+                break;
             case "hotkey":
                 if (!["copy", "paste", "cut", "undo", "save", "select_all", "new_tab", "close_tab"].includes(item.name)) throw new Error("Vision returned an unsupported shortcut.");
-                return { type: "hotkey", name: item.name };
+                actions.push({ type: "hotkey", name: item.name });
+                break;
             case "scroll":
                 if (!["up", "down", "left", "right"].includes(item.direction)) throw new Error("Vision returned an invalid scroll direction.");
-                return { type: "scroll", direction: item.direction, amount: Math.max(1, Math.min(10, Number(item.amount) || 3)) };
+                actions.push({ type: "scroll", direction: item.direction, amount: Math.max(1, Math.min(10, Number(item.amount) || 3)) });
+                break;
             default:
                 throw new Error("Vision attempted a blocked action: " + item.type);
         }
-    });
+    }
+    if (actions.length > 12) throw new Error("Gemini Vision returned too many actions.");
 
     return {
         complete: parsed.complete === true,

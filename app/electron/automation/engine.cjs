@@ -81,7 +81,10 @@ async function execute(action, mainWindow) {
       const program = APPS[name];
       if (!program) throw new Error('App not in the safe app list. Add it to APPS in electron/automation/engine.cjs.');
       const child = spawn(program, [], { detached: true, stdio: 'ignore' });
-      child.once('error', () => {});
+      await new Promise((resolve, reject) => {
+        child.once('error', (error) => reject(new Error('Could not open ' + name + '. Is it installed? ' + error.message)));
+        child.once('spawn', resolve);
+      });
       child.unref();
       return 'Opened ' + name + '.';
     }
@@ -117,7 +120,7 @@ async function execute(action, mainWindow) {
       const allowed = new Set(['Return','Enter','Escape','Tab','space','BackSpace','Delete','Up','Down','Left','Right','Home','End','Page_Up','Page_Down']);
       const key = String(action.key || '');
       if (!allowed.has(key)) throw new Error('Key not allowed. Add it to the allowed key list in engine.cjs.');
-      await run('xdotool', ['key', key]);
+      await run('xdotool', ['key', key === 'Enter' ? 'Return' : key]);
       return 'Pressed ' + key + '.';
     }
     case 'hotkey': {

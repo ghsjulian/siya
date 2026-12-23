@@ -1,5 +1,6 @@
 // React lifecycle এবং connection state ব্যবহার করি।
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getPlatform } from "../helper/detect-enviroment";
 
 // Client device-এর ধরন।
 export type DeviceType = "web" | "linux" | "electron" | "android";
@@ -13,10 +14,16 @@ type ChatRequest = {
   history: { role: "user" | "model"; text: string }[];
 };
 
+interface Answer {
+  intent: "open_app",
+  action: "code",
+  reply: "জি, আমি এখনই VS Code খুলে দিচ্ছি।",
+  needsConfirmation: false
+}
 // Server থেকে পাওয়া response।
 export interface SocketResponse {
   transcript?: string;
-  answer?: string;
+  answer?: Answer;
   audioUrl?: string;
   error?: string;
 }
@@ -29,16 +36,6 @@ interface UseSocketOptions {
   onError?: (message: string) => void;
 }
 
-// Browser বা app কোন device তা শনাক্ত করি।
-const getDevice = (): DeviceType => {
-  const agent = navigator.userAgent.toLowerCase();
-
-  if (agent.includes("android")) return "android";
-  if (agent.includes("electron")) return "electron";
-  if (navigator.platform.toLowerCase().includes("linux")) return "linux";
-
-  return "web";
-};
 
 // একই WebSocket connection পুরো component lifetime-এ ব্যবহার করি।
 const useSocket = ({ url, token, onTranscript, onError }: UseSocketOptions) => {
@@ -75,7 +72,7 @@ const useSocket = ({ url, token, onTranscript, onError }: UseSocketOptions) => {
       socket.send(JSON.stringify({
         type: "auth",
         token,
-        device: getDevice(),
+        device: getPlatform()
       }));
     };
 
@@ -145,7 +142,7 @@ const useSocket = ({ url, token, onTranscript, onError }: UseSocketOptions) => {
           resolveReadyRef.current = resolve;
           rejectReadyRef.current = reject;
         });
-        void readyRef.current.catch(() => {});
+        void readyRef.current.catch(() => { });
         reconnectTimerRef.current = setTimeout(() => {
           connect();
           retryRef.current = Math.min(retryRef.current * 2, 15000);
@@ -162,7 +159,7 @@ const useSocket = ({ url, token, onTranscript, onError }: UseSocketOptions) => {
       rejectReadyRef.current = reject;
     });
     // Connection failure handle করার promise rejection background-এ catch করি।
-    void readyRef.current.catch(() => {});
+    void readyRef.current.catch(() => { });
     connect();
 
     return () => {

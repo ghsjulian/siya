@@ -27,7 +27,9 @@ const SOCKET_TOKEN = import.meta.env.VITE_ASSISTANT_TOKEN || "";
 const toBase64 = (buffer: ArrayBuffer): string => {
   const bytes = new Uint8Array(buffer);
   let binary = "";
-  bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
+  bytes.forEach((byte) => {
+    binary += String.fromCharCode(byte);
+  });
   return window.btoa(binary);
 };
 
@@ -36,7 +38,8 @@ const App: React.FC = () => {
   // Chat এবং avatar state নিই।
   const { isChat, toggleChat, modelStatus, setModelStatus } = useApp();
   // Avatar emotion এবং speech control নিই।
-  const { expression, express, stop, isMuted, toggleMute, getMouth } = useEmotion();
+  const { expression, express, stop, isMuted, toggleMute, getMouth } =
+    useEmotion();
   // Chat message list রাখি।
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   // Server response আসা পর্যন্ত loading দেখাই।
@@ -58,7 +61,12 @@ const App: React.FC = () => {
 
   // Chat list-এ নতুন message যোগ করি।
   function addMessage(from: "me" | "siya", text: string) {
-    const message = { id: Date.now() + Math.random(), from, text, time: new Date().toLocaleTimeString() };
+    const message = {
+      id: Date.now() + Math.random(),
+      from,
+      text,
+      time: new Date().toLocaleTimeString(),
+    };
     setMessages((old) => [...old, message]);
   }
 
@@ -74,7 +82,7 @@ const App: React.FC = () => {
     try {
       // আগের থেকে connected socket দিয়েই request পাঠাই।
       const history = messages.map((message) => ({
-        role: message.from === "me" ? "user" as const : "model" as const,
+        role: message.from === "me" ? ("user" as const) : ("model" as const),
         text: message.text,
       }));
 
@@ -87,14 +95,19 @@ const App: React.FC = () => {
 
       // Siya-r answer chat-এ দেখাই।
       if (result.answer) {
-        addMessage("siya", result.answer);
+        addMessage("siya", result.answer?.reply);
         const audioUrl = result.audioUrl
-          ? new URL(result.audioUrl, SOCKET_URL).toString().replace(/^ws/, "http")
+          ? new URL(result.audioUrl, SOCKET_URL)
+              .toString()
+              .replace(/^ws/, "http")
           : undefined;
-        express("smiling", result.answer, { audioUrl });
+        express("smiling", result.answer?.reply, { audioUrl });
       }
     } catch (requestError) {
-      const message = requestError instanceof Error ? requestError.message : "Something went wrong.";
+      const message =
+        requestError instanceof Error
+          ? requestError.message
+          : "Something went wrong.";
       console.error("[Siya] Conversation error:", requestError);
       setError(message);
       stop();
@@ -107,13 +120,16 @@ const App: React.FC = () => {
   const voice = useVoice({
     isSiyaTalking: () => false,
     onSpeechStart: () => express("listening", "", { keep: true }),
-    onSpeechEnd: (wav) => { void sendRequest({ audio: toBase64(wav) }); },
+    onSpeechEnd: (wav) => {
+      void sendRequest({ audio: toBase64(wav) });
+    },
     onNoise: stop,
   });
 
   // Avatar load হলে microphone auto-start করি।
   useEffect(() => {
-    if (modelStatus === "VRM READY" && !voice.isOn && !manualMicOff) void voice.start();
+    if (modelStatus === "VRM READY" && !voice.isOn && !manualMicOff)
+      void voice.start();
   }, [modelStatus, voice.isOn, voice.start, manualMicOff]);
 
   // Microphone button চাপলে চালু বা বন্ধ করি।
@@ -138,27 +154,64 @@ const App: React.FC = () => {
       <section className={`avatar-card ${isChat ? "active" : ""}`}>
         <div className="language-picker">
           <label htmlFor="siya-language">Siya speaks</label>
-          <select id="siya-language" value={language} onChange={(event) => setLanguage(event.target.value as "en" | "bn" | "hi")}>
+          <select
+            id="siya-language"
+            value={language}
+            onChange={(event) =>
+              setLanguage(event.target.value as "en" | "bn" | "hi")
+            }
+          >
             <option value="en">English</option>
             <option value="bn">বাংলা</option>
             <option value="hi">हिन्दी</option>
           </select>
         </div>
-        <Avatar expression={expression} isListening={voice.isHearing} onModelStatus={setModelStatus} getMouth={getMouth} enableLipSync enableBlinking enableEyeGaze />
+        <Avatar
+          expression={expression}
+          isListening={voice.isHearing}
+          onModelStatus={setModelStatus}
+          getMouth={getMouth}
+          enableLipSync
+          enableBlinking
+          enableEyeGaze
+        />
         <div className="controls">
-          <button onClick={toggleMicrophone} type="button" className={`mic-btn ${voice.isOn ? "active" : ""}`}>
-            <span>{voice.isHearing ? "Hearing..." : voice.isOn ? "Listening" : "Speak"}</span>
+          <button
+            onClick={toggleMicrophone}
+            type="button"
+            className={`mic-btn ${voice.isOn ? "active" : ""}`}
+          >
+            <span>
+              {voice.isHearing
+                ? "Hearing..."
+                : voice.isOn
+                  ? "Listening"
+                  : "Speak"}
+            </span>
           </button>
-          <button onClick={toggleMute} type="button" className="mic-btn"><span>{isMuted ? "Unmute" : "Mute"}</span></button>
-          <button onClick={toggleChat} type="button" className="mic-btn"><span>{isChat ? "Close Chat" : "Start Chat"}</span></button>
+          <button onClick={toggleMute} type="button" className="mic-btn">
+            <span>{isMuted ? "Unmute" : "Mute"}</span>
+          </button>
+          <button onClick={toggleChat} type="button" className="mic-btn">
+            <span>{isChat ? "Close Chat" : "Start Chat"}</span>
+          </button>
         </div>
-        <p className="connection-status">{socket.isConnected ? "Connected" : "Connecting..."}</p>
+        <p className="connection-status">
+          {socket.isConnected ? "Connected" : "Connecting..."}
+        </p>
         {error && <p className="error">{error}</p>}
         {voice.error && <p className="error">{voice.error}</p>}
       </section>
       {isChat && (
         <section className="right-section active">
-          <ChatRoom onClose={toggleChat} messages={messages} isThinking={isThinking} onSend={(text) => { void sendRequest({ text }); }} />
+          <ChatRoom
+            onClose={toggleChat}
+            messages={messages}
+            isThinking={isThinking}
+            onSend={(text) => {
+              void sendRequest({ text });
+            }}
+          />
         </section>
       )}
     </main>

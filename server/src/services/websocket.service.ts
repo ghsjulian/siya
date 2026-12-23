@@ -114,9 +114,9 @@ export const setupWebSocket = (server: Server) => {
         // Conversation history থেকে valid শেষ ২০টি message রাখি।
         const history = Array.isArray(data.history)
           ? data.history.filter((item) =>
-              (item.role === "user" || item.role === "model") &&
-              typeof item.text === "string"
-            ).slice(-20)
+            (item.role === "user" || item.role === "model") &&
+            typeof item.text === "string"
+          ).slice(-20)
           : [];
 
         // Gemini-কে message পাঠিয়ে answer তৈরি করি।
@@ -125,7 +125,7 @@ export const setupWebSocket = (server: Server) => {
         console.log("[Siya replied]", answer);
 
         // AI answer-এর voice file তৈরি করি।
-        const audioUrl = await generateSpeech(answer);
+        const audioUrl = await generateSpeech(answer?.reply);
 
         // Transcript, answer এবং audio URL frontend-এ পাঠাই।
         send({ type: "response", transcript, answer, audioUrl });

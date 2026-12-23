@@ -39,6 +39,7 @@ export const setupWebSocket = (server: Server) => {
     }, 10000);
 
     socket.on("message", async (raw) => {
+      let ownsBusy = false;
       try {
         const data = JSON.parse(raw.toString()) as ClientMessage;
 
@@ -63,6 +64,7 @@ export const setupWebSocket = (server: Server) => {
         }
 
         busy = true;
+        ownsBusy = true;
 
         // Voice থাকলে transcript করি, নাহলে text ব্যবহার করি।
         let transcript = typeof data.text === "string" ? data.text.trim() : "";
@@ -104,7 +106,7 @@ export const setupWebSocket = (server: Server) => {
         console.error("[WebSocket conversation error]", error);
         send({ type: "error", error: "Could not create a response. Check the server terminal." });
       } finally {
-        busy = false;
+        if (ownsBusy) busy = false;
       }
     });
 

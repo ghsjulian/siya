@@ -1,9 +1,11 @@
-const { contextBridge } = require('electron')
+const { contextBridge, ipcRenderer } = require('electron'); // Secure bridge + IPC
 
-// Keep Node.js and Electron internals out of the React renderer.
-// Add narrowly-scoped IPC methods here when desktop features are implemented.
+// React-ke sudhu ei choto API gulo dekhai; Node.js access dei na.
 contextBridge.exposeInMainWorld('siyaDesktop', Object.freeze({
-  isDesktop: true,
-  platform: process.platform,
-  electronVersion: process.versions.electron
-}))
+  isDesktop: true, // React bujhbe eta desktop app
+  platform: process.platform, // Linux/Windows/macOS
+  electronVersion: process.versions.electron, // Electron version
+
+  // React task pathabe; Main Process kaj kore result ferot dibe.
+  runTask: (command) => ipcRenderer.invoke('siya:desktop-task', command)
+}));

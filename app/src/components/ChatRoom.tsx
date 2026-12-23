@@ -8,9 +8,11 @@ interface Props {
   messages: ChatMessage[]; // shob message
   isThinking: boolean; // Siya vabche
   onSend: (text: string) => boolean; // message pathano
+  language: "en" | "bn" | "hi";
+  onLanguageChange: (language: "en" | "bn" | "hi") => void;
 }
 
-const ChatRoom: React.FC<Props> = ({ onClose, messages, isThinking, onSend }) => {
+const ChatRoom: React.FC<Props> = ({ onClose, messages, isThinking, onSend, language, onLanguageChange }) => {
   const [text, setText] = useState(""); // input e ja lekha
   const endRef = useRef<HTMLDivElement>(null); // list er shesh
 
@@ -28,6 +30,14 @@ const ChatRoom: React.FC<Props> = ({ onClose, messages, isThinking, onSend }) =>
   return (
     <>
       <Header title="Chatting With Siya" onClose={onClose} />
+      <div className="chat-language">
+        <label htmlFor="chat-language">Conversation language</label>
+        <select id="chat-language" value={language} onChange={(e) => onLanguageChange(e.target.value as "en" | "bn" | "hi")}>
+          <option value="en">English</option>
+          <option value="bn">বাংলা</option>
+          <option value="hi">हिन्दी</option>
+        </select>
+      </div>
       <div className="chat-room">
         <div className="chat-section">
           {messages.map((m) => (

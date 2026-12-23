@@ -1,0 +1,10 @@
+{
+  "name": "siya",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Siya voice assistant desktop application",
+  "scripts": {
+    "dev:electron": "npm --prefix app run dev:electron",
+    "build:linux": "npm --prefix app run build:linux"
+  }
+}

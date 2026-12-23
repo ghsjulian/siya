@@ -1,10 +1,13 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-// https://vite.dev/config/
 export default defineConfig({
+  // Electron loads the production build from file://, so assets must use relative paths.
+  base: './',
   plugins: [react()],
   server: {
-    port: 5000
+    host: '127.0.0.1',
+    port: 5000,
+    strictPort: true
   }
 })

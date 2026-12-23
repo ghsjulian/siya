@@ -1,6 +1,4 @@
-# ======================
 # Dependencies
-# ======================
 uploads/
 node_modules/
 npm-debug.log*
@@ -8,75 +6,53 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# ======================
 # Environment variables
-# ======================
 .env
 .env.local
 .env.development
 .env.test
 .env.production
+.env*
+!.env.example
+!.env.production.example
 
-# ======================
 # Build outputs
-# ======================
 dist/
 build/
 out/
+release/
 
 # React build
 client/build/
 frontend/build/
 admin/build/
 
-# ======================
 # Logs
-# ======================
 logs/
 *.log
 
-# ======================
 # Runtime data
-# ======================
 pids/
 *.pid
 *.seed
 *.pid.lock
 
-# ======================
-# Coverage (tests)
-# ======================
+# Coverage
 coverage/
 
-# ======================
 # OS files
-# ======================
 .DS_Store
 Thumbs.db
 
-# ======================
-# IDE / Editor
-# ======================
+# IDE
 .vscode/
 .idea/
 
-# ======================
 # Misc
-# ======================
 *.tgz
 *.tar.gz
-
-# ======================
-# MongoDB
-# ======================
 *.mongodb
 mongo-data/
-
-# ======================
-# Next / React optional
-# ======================
 .next/
 .cache/
 .vercel
-.env*
-!.env.example

@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - "app/**"
+      - "server/**"
       - "package.json"
       - ".gitignore"
       - "DESKTOP_LINUX.md"
@@ -49,3 +50,24 @@ jobs:
           path: app/release/*.deb
           if-no-files-found: error
           retention-days: 14
+
+  server-typecheck:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install server dependencies
+        working-directory: server
+        run: npm install --no-audit --no-fund
+
+      - name: Type-check server
+        working-directory: server
+        run: npx tsc --noEmit

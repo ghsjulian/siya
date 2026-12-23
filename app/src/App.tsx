@@ -31,6 +31,11 @@ const App: React.FC = () => {
     // server je mood pathay sei expression (lekha "" = browser voice bondho)
     onExpression: (name) => express(name, "", { keep: true }),
     onIdle: stop, // kotha sesh hole default pose
+    onOffline: () => {
+      setManualMicOff(true);
+      voice.stop();
+      stop();
+    },
     onError: (message) => {
       console.warn(message);
       express("confused", ""); // bujhte pare ni
@@ -200,8 +205,6 @@ const App: React.FC = () => {
             messages={socket.messages}
             isThinking={socket.isThinking}
             onSend={socket.sendText}
-            language={socket.language}
-            onLanguageChange={socket.setLanguage}
           />
         </section>
       )}

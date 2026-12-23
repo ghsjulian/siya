@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getPlatform } from "../helper/detect-enviroment";
 
 // Client device-এর ধরন।
-export type DeviceType = "web" | "linux" | "electron" | "android";
+export type DeviceType = "web" | "linux" | "electron" | "android" | "ios" | "windows";
 
 // Server-এ পাঠানো chat data।
 type ChatRequest = {
@@ -14,16 +14,16 @@ type ChatRequest = {
   history: { role: "user" | "model"; text: string }[];
 };
 
-interface Answer {
-  intent: "open_app",
-  action: "code",
-  reply: "জি, আমি এখনই VS Code খুলে দিচ্ছি।",
-  needsConfirmation: false
+export interface AIResponse {
+  intent: "chat" | "open_app" | "system_control" | "run_command" | "search_web";
+  action: string | null;
+  reply: string;
+  needsConfirmation: boolean;
 }
 // Server থেকে পাওয়া response।
 export interface SocketResponse {
   transcript?: string;
-  answer?: Answer;
+  answer?: AIResponse;
   audioUrl?: string;
   error?: string;
 }
@@ -198,7 +198,13 @@ const useSocket = ({ url, token, onTranscript, onError }: UseSocketOptions) => {
 
     return new Promise<SocketResponse>((resolve, reject) => {
       pendingRef.current = { resolve, reject };
-      socket!.send(JSON.stringify(data));
+
+      try {
+        socket!.send(JSON.stringify(data));
+      } catch (error) {
+        pendingRef.current = null;
+        reject(error instanceof Error ? error : new Error("Could not send message to Siya."));
+      }
     });
   }, [isConnected]);
 

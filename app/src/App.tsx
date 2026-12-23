@@ -30,6 +30,7 @@ const App: React.FC = () => {
   // Voice transcript theke desktop action bujhi.
   const handleDesktopCommand = useCallback((text: string): boolean => {
     const lower = text.trim().toLowerCase();
+    const command = lower.replace(/[,.!?।]/g, " ").replace(/\\s+/g, " ").trim();
 
     // "Stop" = current voice and automation immediately stop; mic stays on.
     if (/^(stop|cancel|থামো|বন্ধ করো|theme jao|bondho koro)[.!]?$/i.test(lower)) {
@@ -46,7 +47,7 @@ const App: React.FC = () => {
     }
 
     // Wake Siya's voice again.
-    if (/^(haa ekhon kotha bolo|ha ekhon kotha bolo|হ্যাঁ এখন কথা বলো|এখন কথা বলো|siya kotha bolo|talk siya|speak siya|unmute siya|সিয়া কথা বলো)[.!]?$/i.test(lower)) {
+    if (/^(haa ekhon kotha bolo|ha ekhon kotha bolo|haan ekhon kotha bolo|হ্যাঁ এখন কথা বলো|এখন কথা বলো|siya kotha bolo|talk siya|speak siya|unmute siya|সিয়া কথা বলো)$/i.test(lower)) {
       muteRef.current?.(false);
       return true;
     }

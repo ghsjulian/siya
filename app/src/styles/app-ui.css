@@ -117,7 +117,7 @@ header button {
 
 .avatar-stage {
     width: 100%;
-    height: 560px;
+    height: 490px;
 }
 
 canvas {
@@ -216,7 +216,7 @@ canvas {
 
     .avatar-stage {
         width: 100%;
-        height: 500px;
+        height: 490px;
     }
 
     canvas {
@@ -251,5 +251,22 @@ canvas {
         display: none;
     }
 }
-.language-picker { display:flex; align-items:center; justify-content:center; gap:10px; padding:12px; color:var(--muted); font-size:.9rem; }
-.language-picker select, .chat-language select { border:1px solid var(--border); border-radius:10px; background:#101c2b; color:var(--text); padding:8px 12px; }
+
+.language-picker {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px;
+    color: var(--muted);
+    font-size: .9rem;
+}
+
+.language-picker select,
+.chat-language select {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: #101c2b;
+    color: var(--text);
+    padding: 8px 12px;
+}

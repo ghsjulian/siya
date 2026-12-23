@@ -174,6 +174,7 @@ const App: React.FC = () => {
           if (plan.complete) {
             visualTaskStateRef.current = null;
             setDesktopNotice("Verified complete: " + plan.explanation);
+            speakTextRef.current?.(plan.explanation);
             window.setTimeout(() => setDesktopNotice(""), 9000);
             return;
           }
@@ -191,13 +192,15 @@ const App: React.FC = () => {
 
           visualTaskStateRef.current = null;
           setDesktopNotice("Not fully verified: " + plan.explanation);
+          speakTextRef.current?.("I could not fully verify that. " + plan.explanation);
           window.setTimeout(() => setDesktopNotice(""), 9000);
           return;
         }
 
         if (plan.complete) {
           visualTaskStateRef.current = null;
-          setDesktopNotice("Already complete: " + plan.explanation);
+          setDesktopNotice("Screen scan: " + plan.explanation);
+          speakTextRef.current?.(plan.explanation);
           window.setTimeout(() => setDesktopNotice(""), 9000);
           return;
         }
@@ -205,6 +208,7 @@ const App: React.FC = () => {
         if (!plan.actions.length) {
           visualTaskStateRef.current = null;
           setDesktopNotice(plan.explanation || "I could not find a safe visible action.");
+          if (plan.explanation) speakTextRef.current?.(plan.explanation);
           window.setTimeout(() => setDesktopNotice(""), 9000);
           return;
         }

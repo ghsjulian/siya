@@ -348,7 +348,7 @@ const createChatSocket = (server: http.Server) => {
             }
             if (msg.type === "idle") {
                 if (memory.quietMode) {
-                    send(ws, { type: "done" });
+                    send(ws, { type: "idle_suppressed" });
                     return;
                 }
                 void run((signal) => answer(ws, memory, "idle check-in", signal, language, true));

@@ -18,7 +18,7 @@ export interface SocketHandlers {
   onIdle?: () => void; // kotha bola sesh
   onOffline?: () => void; // Siya farewell diye mic bondho kore
   onError?: (message: string) => void; // somossa
-  onUser?: (text: string) => void; // user-er voice/text transcript
+  onUser?: (text: string) => boolean | void | Promise<boolean | void>; // true hole desktop command handled
 }
 
 interface Line {
@@ -164,7 +164,7 @@ const useSocket = (handlers: SocketHandlers = {}) => {
 
         if (msg.type === "user") {
           addMessage("me", msg.text); // apnar voice er lekha
-          handlersRef.current.onUser?.(msg.text); // desktop command kina check
+          Promise.resolve(handlersRef.current.onUser?.(msg.text)).then((handled) => {\n            if (!handled || ws.readyState !== WebSocket.OPEN) return;\n            // Desktop command handle hoye gele Gemini-r duplicate spoken reply cancel kori.\n            ignoreRef.current = true;\n            stopAudio();\n            replyingRef.current = false;\n            setThinking(false);\n            ws.send(JSON.stringify({ type: "barge_in" }));\n          });
         }
         if (msg.type === "expression") handlersRef.current.onExpression?.(msg.name);
         if (msg.type === "sentence") { // porer voice er lekha
@@ -320,7 +320,7 @@ const useSocket = (handlers: SocketHandlers = {}) => {
     return shapeAt(line.steps, (now - line.start) * 1000 * scale);
   }, []);
 
-  return { isConnected, isThinking, isMuted, messages, language, setLanguage, sendIdleNudge, sendText, sendVoice, isTalking, bargeIn, toggleMute, getMouth };
+  return { isConnected, isThinking, isMuted, messages, language, setLanguage, sendIdleNudge, sendText, sendVoice, isTalking, bargeIn, toggleMute, setMuted: setVoiceMuted, getMouth };
 };
 
 export default useSocket;

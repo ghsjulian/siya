@@ -68,7 +68,7 @@ async function inputTool() {
 
   if (wayland) {
     try {
-      await run('ydotool', ['debug'], 3000);
+      await run('ydotool', ['mousemove', '-x', '0', '-y', '0'], 3000);
     } catch {
       throw new Error('ydotool is installed, but ydotoold is not reachable or /dev/uinput permission is missing. Follow app/electron/automation/WAYLAND_SETUP.md, then restart Siya.');
     }

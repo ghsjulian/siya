@@ -10,6 +10,7 @@ const FOLDERS = { desktop: 'desktop', downloads: 'downloads', documents: 'docume
 // IPC request ta Siya'r trusted window theke esheche kina check.
 function checkTrustedWindow(event, isTrustedAppUrl) {
   const frameUrl = event.senderFrame?.url || ''; // Request pathano window er URL
+  if (event.senderFrame !== event.sender.mainFrame) throw new Error('Only the main Siya window can run desktop tasks.');
   if (!isTrustedAppUrl(frameUrl)) throw new Error('Untrusted window: desktop action blocked.');
 }
 
@@ -59,6 +60,7 @@ async function createFolder(folderName) {
 
 // Website sudhu HTTP/HTTPS diye default browser e open hobe.
 async function openWebsite(address) {
+  if (typeof address !== 'string' || !address.trim()) throw new Error('Please provide a website address.');
   let url; // Valid URL rakhar variable
   try {
     url = new URL(address.startsWith('http') ? address : 'https://' + address); // URL parse

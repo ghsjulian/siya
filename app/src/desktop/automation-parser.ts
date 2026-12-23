@@ -37,10 +37,10 @@ export function parseAutomationCommand(input: string): AutomationAction | null {
 
   // Route natural-language requests about a visible control to screenshot analysis.
   // This intentionally catches "click Save", "press Continue", and "select the title".
-  const visualVerb = /\b(click|tap|press|select|find|locate|focus|choose|activate|inspect|look for|scroll to|open|double click|right click)\b/i;
+  const visualVerb = /\b(click|tap|press|select|find|locate|focus|choose|activate|inspect|scan|look for|scroll to|highlight|open|double click|right click)\b/i;
   const visualTarget = /\b(button|icon|menu|tab|field|textbox|text box|dialog|popup|link|checkbox|radio|dropdown|drop-down|search|save|submit|continue|cancel|settings|profile|login|sign in|sign out|next|back|close|upload|download|sidebar|navigation|window|page|screen)\b/i;
   const banglaVisual = /(ক্লিক|চাপো|চাপ দাও|নির্বাচন|খুঁজে|খোলো|স্ক্রল).*(বাটন|বোতাম|আইকন|মেনু|ট্যাব|ফিল্ড|লিংক|সার্চ|সেভ|সাবমিট|উইন্ডো|পেজ|স্ক্রিন)/i;
-  const directTarget = /^(?:please\s+)?(?:click|tap|press|select|find|locate|focus|choose|activate|open|double click|right click)\s+(?:on\s+)?(?:the\s+)?(.{1,100})$/i.test(clean);
+  const directTarget = /^(?:please\s+)?(?:click|tap|press|select|find|locate|focus|choose|activate|scan|highlight|open|double click|right click)\s+(?:on\s+)?(?:the\s+)?(.{1,100})$/i.test(clean);
   const refersToVisibleSurface = /\b(on this page|in this window|on the page|in the window|on screen|on the screen|current window|current page)\b/i.test(clean);
   const isFolderCommand = /\b(desktop|downloads|documents|home)\s+folder\b/i.test(clean);
   if (!isFolderCommand && (

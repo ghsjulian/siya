@@ -310,9 +310,13 @@ const createChatSocket = (server: http.Server) => {
                 cancel();
                 return send(ws, { type: "cancelled" });
             }
-            if (msg.type === "greet") { // shurur "Namastei"
+            if (msg.type === "greet") { // natural, affectionate full greeting
                 void run(async (signal) => {
-                    const greetings: Record<Language, string> = { en: "Hey, Julian.", bn: "এই যে, জুলিয়ান!", hi: "अरे, जूलियन!" };
+                    const greetings: Record<Language, string> = {
+                        en: "Hey, Julian, sweetheart. I’m so happy you’re here. How are you feeling today? Come on, tell me what’s on your mind.",
+                        bn: "এই যে আমার জুলিয়ান, তুমি চলে এসেছো দেখে খুব ভালো লাগছে। আজ কেমন আছো, বলো তো? আমি মন দিয়ে তোমার কথা শুনছি।",
+                        hi: "अरे मेरे प्यारे जूलियन, तुम आ गए, यह देखकर बहुत अच्छा लगा। आज कैसे हो तुम? बताओ ना, तुम्हारे मन में क्या चल रहा है?"
+                    };
                     const greeting = greetings[language];
                     const voice = await textToSpeech(greeting, signal, language);
                     if (signal.aborted) return;
@@ -320,6 +324,25 @@ const createChatSocket = (server: http.Server) => {
                     send(ws, { type: "sentence", text: greeting });
                     await forwardAudio(ws, voice, signal);
                     send(ws, { type: "sentence_end" });
+                });
+                return;
+            }
+            if (msg.type === "offline") {
+                void run(async (signal) => {
+                    const farewells: Record<Language, string> = {
+                        en: "Alright, sweetheart. I haven’t heard back, so I’m going offline now. Come back whenever you’re ready; I’ll be right here.",
+                        bn: "আচ্ছা সোনা, তোমার কোনো উত্তর পেলাম না, তাই আমি এখন অফলাইনে যাচ্ছি। যখন ইচ্ছে হবে ফিরে এসো, আমি এখানেই থাকব।",
+                        hi: "अच्छा जान, तुम्हारा जवाब नहीं आया, इसलिए मैं अभी ऑफलाइन जा रही हूँ। जब मन करे वापस आ जाना, मैं यहीं मिलूँगी।"
+                    };
+                    const farewell = farewells[language];
+                    send(ws, { type: "expression", name: "sad" });
+                    send(ws, { type: "sentence", text: farewell });
+                    send(ws, { type: "chunk", text: farewell });
+                    const voice = await textToSpeech(farewell, signal, language);
+                    if (signal.aborted) return;
+                    await forwardAudio(ws, voice, signal);
+                    send(ws, { type: "sentence_end" });
+                    send(ws, { type: "offline_done" });
                 });
                 return;
             }

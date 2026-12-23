@@ -78,10 +78,14 @@ async function executeAction(action) {
   }
 
   if (action.type === "open_app") {
-    const child = spawn(action.app, [], { detached: true, stdio: "ignore" });
-    child.once("error", () => {});
-    child.unref();
-    return { ok: true };
+    return new Promise((resolve, reject) => {
+      const child = spawn(action.app, [], { detached: true, stdio: "ignore" });
+      child.once("error", reject);
+      child.once("spawn", () => {
+        child.unref();
+        resolve({ ok: true });
+      });
+    });
   }
 
   // Mouse position পরিবর্তন করি।

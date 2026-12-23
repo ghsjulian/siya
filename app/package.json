@@ -63,6 +63,8 @@
         }
       ],
       "category": "Utility",
+      "desktopName": "siya",
+      "syncDesktopName": true,
       "executableName": "siya",
       "synopsis": "Siya personal AI voice assistant",
       "description": "A personal AI voice assistant with a 3D avatar and real-time voice conversation.",

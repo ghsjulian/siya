@@ -13,6 +13,7 @@ const App: React.FC = () => {
   const { isChat, toggleChat, modelStatus, setModelStatus } = useApp(); // chat, model status
   const { expression, express, stop } = useEmotion(); // Siya'r pose ar face
   const [isClosing, setClosing] = useState(false); // chat bondho howar animation cholche?
+  const [manualMicOff, setManualMicOff] = useState(false); // do not auto-restart after the user stops the mic
 
   // chat khola ba bondho
   const handleChat = () => {
@@ -65,8 +66,8 @@ const App: React.FC = () => {
 
   // Ask for mic permission and start listening automatically once the avatar and server are ready.
   useEffect(() => {
-    if (modelReady && socket.isConnected && !voice.isOn) void voice.start();
-  }, [modelReady, socket.isConnected, voice.isOn, voice.start]);
+    if (modelReady && socket.isConnected && !voice.isOn && !manualMicOff) void voice.start();
+  }, [modelReady, socket.isConnected, voice.isOn, voice.start, manualMicOff]);
   const loading = !modelReady
     ? modelStatus === "LOADING" ? "Loading Siya..." : modelStatus
     : !socket.isConnected ? "Connecting to server..." : null;
@@ -74,9 +75,13 @@ const App: React.FC = () => {
   // Speak button: mic on/off
   const toggleMic = () => {
     if (voice.isOn) {
+      setManualMicOff(true);
       voice.stop();
       stop();
-    } else void voice.start();
+    } else {
+      setManualMicOff(false);
+      void voice.start();
+    }
   };
 
   return (

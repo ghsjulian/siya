@@ -235,13 +235,15 @@ const useSocket = (handlers: SocketHandlers = {}) => {
 
   /** Change Siya's response and voice language. */
   const setLanguage = useCallback((next: "en" | "bn" | "hi") => {
+    if (next === languageRef.current) return;
+    bargeIn(); // prevent the previous language response from continuing
     languageRef.current = next;
     setLanguageState(next);
     localStorage.setItem("siya-language", next);
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ type: "language", language: next }));
     }
-  }, []);
+  }, [bargeIn]);
 
   /** Siya gently checks in after a quiet period. */
   const sendIdleNudge = useCallback(() => {

@@ -68,7 +68,7 @@ const App: React.FC = () => {
     setManualMicOff(true);
     voice.stop();
     setOfflineRequested(false);
-  }, [offlineRequested, voice.stop, stop]);
+  }, [offlineRequested, voice.stop]);
 
   // ready na howa porjonto loading
   const modelReady = modelStatus === "VRM READY";

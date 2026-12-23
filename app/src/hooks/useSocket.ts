@@ -297,8 +297,13 @@ const useSocket = (handlers: SocketHandlers = {}) => {
   const sendText = (text: string) => {
     if (!text.trim() || !prepare()) return false;
     addMessage("me", text.trim()); // nijer bubble
-    handlersRef.current.onUser?.(text.trim()); // text command hole desktop e pathai
-    wsRef.current!.send(JSON.stringify({ type: "chat", text: text.trim() }));
+    Promise.resolve(handlersRef.current.onUser?.(text.trim())).then((handled) => {
+      if (handled) {
+        bargeIn(); // Desktop action handled locally; no Gemini reply needed.
+        return;
+      }
+      wsRef.current?.send(JSON.stringify({ type: "chat", text: text.trim() }));
+    });
     return true;
   };
 
@@ -312,12 +317,14 @@ const useSocket = (handlers: SocketHandlers = {}) => {
   /** Siya'r voice ekhon bajche? */
   const isTalking = useCallback(() => sourcesRef.current.size > 0, []);
 
-  /** sound on/off */
-  const toggleMute = useCallback(() => {
-    mutedRef.current = !mutedRef.current;
-    setMuted(mutedRef.current);
-    if (gainRef.current) gainRef.current.gain.value = mutedRef.current ? 0 : 1;
+  /** Speaker sound on/off; microphone listening is not affected. */
+  const setVoiceMuted = useCallback((value: boolean) => {
+    mutedRef.current = value;
+    setMuted(value);
+    if (gainRef.current) gainRef.current.gain.value = value ? 0 : 1;
   }, []);
+
+  const toggleMute = useCallback(() => setVoiceMuted(!mutedRef.current), [setVoiceMuted]);
 
   /** Avatar proti frame e eta theke thot er shape ney */
   const getMouth = useCallback(() => {

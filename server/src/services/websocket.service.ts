@@ -9,7 +9,7 @@ import { generateAIResponse, transcribeAudio } from "./gemini.service.js";
 import { generateSpeech } from "./cartesia.service.js";
 
 // Supported client device type।
-export type DeviceType = "web" | "linux" | "electron" | "android";
+export type DeviceType = "web" | "linux" | "electron" | "android" | "ios" | "windows";
 // Server-এ connected device-এর তথ্য।
 type ConnectedDevice = {
   device: DeviceType;
@@ -34,11 +34,23 @@ type ClientMessage = {
 
 // Device value valid কি না পরীক্ষা করি।
 const isDevice = (value: unknown): value is DeviceType =>
-  value === "web" || value === "linux" || value === "electron" || value === "android";
+  value === "web" ||
+  value === "linux" ||
+  value === "electron" ||
+  value === "android" ||
+  value === "ios" ||
+  value === "windows";
 
 // Connected device count terminal-এ দেখাই।
 const logConnectedDevices = () => {
-  const counts: Record<DeviceType, number> = { web: 0, linux: 0, electron: 0, android: 0 };
+  const counts: Record<DeviceType, number> = {
+    web: 0,
+    linux: 0,
+    electron: 0,
+    android: 0,
+    ios: 0,
+    windows: 0,
+  };
   for (const client of connectedDevices.values()) counts[client.device]++;
   console.log("[Connected devices]", counts);
 };

@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "description": "Siya - Personal AI Voice Assistant",
+  "homepage": "https://github.com/ghsjulian/siya",
   "author": "GHS Julian",
   "main": "electron/main.cjs",
   "scripts": {

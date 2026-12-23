@@ -140,6 +140,12 @@ const useSocket = ({ url, token, onTranscript, onError }: UseSocketOptions) => {
       pendingRef.current = null;
 
       if (mountedRef.current) {
+        // পরের reconnect-এর জন্য নতুন ready promise তৈরি করি।
+        readyRef.current = new Promise<void>((resolve, reject) => {
+          resolveReadyRef.current = resolve;
+          rejectReadyRef.current = reject;
+        });
+        void readyRef.current.catch(() => {});
         reconnectTimerRef.current = setTimeout(() => {
           connect();
           retryRef.current = Math.min(retryRef.current * 2, 15000);
@@ -155,6 +161,8 @@ const useSocket = ({ url, token, onTranscript, onError }: UseSocketOptions) => {
       resolveReadyRef.current = resolve;
       rejectReadyRef.current = reject;
     });
+    // Connection failure handle করার promise rejection background-এ catch করি।
+    void readyRef.current.catch(() => {});
     connect();
 
     return () => {

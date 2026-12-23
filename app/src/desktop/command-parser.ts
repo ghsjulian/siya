@@ -25,14 +25,16 @@ export function parseDesktopCommand(input: string): DesktopCommand | null {
   // Task 3: Text file create; file name must end with .txt.
   const fileName = text.match(/([a-zA-Z0-9][a-zA-Z0-9 _().-]{0,70}\.txt)\b/i);
   if (fileName && /(file|ফাইল)/i.test(text) && /(create|make|banao|bana|বানাও|তৈরি)/i.test(text)) {
-    const contentMatch = text.match(/(?:write|lekho|লেখো|লিখো|content)\s+["']?(.+?)["']?\s*$/i);
+    const contentMatch = text.match(/(?:write|content)\s+["']?(.+?)["']?\s*$/i)
+      || text.match(/(.+?)\s+(?:lekho|লেখো|লিখো)\s*$/i);
     const content = contentMatch ? contentMatch[1].replace(/["']$/, '').trim() : '';
     return { type: 'create_text_file', filename: fileName[1].trim(), content };
   }
 
   // Task 4: Desktop folder e notun folder create.
-  const namedFolder = text.match(/(?:folder|ফোল্ডার)\s+(?:named|name|called)?\s*([a-zA-Z0-9][a-zA-Z0-9 _.-]{0,49})/i)
-    || text.match(/([a-zA-Z0-9][a-zA-Z0-9 _.-]{0,49})\s+(?:name\s+)?(?:folder|ফোল্ডার)\s+(?:banao|বানাও|create|make)/i);
+  const namedFolder = text.match(/(?:folder|ফোল্ডার)\s+(?:named|name|called)\s+([a-zA-Z0-9][a-zA-Z0-9 _.-]{0,49}?)(?:[,!.?]|$)/i)
+    || text.match(/([a-zA-Z0-9][a-zA-Z0-9_-]{0,49})\s+(?:(?:name\s+)?(?:ekta\s+)?)?(?:folder|ফোল্ডার)\s+(?:banao|বানাও|create|make)/i)
+    || text.match(/(?:create|make)\s+(?:a\s+)?(?:folder|ফোল্ডার)\s+([a-zA-Z0-9][a-zA-Z0-9 _.-]{0,49})/i);
   if (namedFolder && /(create|make|banao|বানাও|তৈরি)/i.test(text)) {
     const name = namedFolder[1].trim().replace(/[,.!?]+$/, '');
     return { type: 'create_folder', name };

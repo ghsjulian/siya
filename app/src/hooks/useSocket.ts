@@ -31,6 +31,11 @@ const useSocket = (handlers: SocketHandlers = {}) => {
   const [isThinking, setThinking] = useState(false); // uttor er opekkha
   const [isMuted, setMuted] = useState(false); // sound bondho?
   const [messages, setMessages] = useState<ChatMessage[]>([]); // chat er shob message
+  const [language, setLanguageState] = useState<"en" | "bn" | "hi">(() => {
+    const saved = localStorage.getItem("siya-language");
+    return saved === "bn" || saved === "hi" ? saved : "en";
+  });
+  const languageRef = useRef<"en" | "bn" | "hi">(language);
 
   const handlersRef = useRef(handlers); // shobcheye notun handler
   useEffect(() => {
@@ -228,6 +233,24 @@ const useSocket = (handlers: SocketHandlers = {}) => {
     return true;
   };
 
+  /** Change Siya's response and voice language. */
+  const setLanguage = useCallback((next: "en" | "bn" | "hi") => {
+    languageRef.current = next;
+    setLanguageState(next);
+    localStorage.setItem("siya-language", next);
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: "language", language: next }));
+    }
+  }, []);
+
+  /** Siya gently checks in after a quiet period. */
+  const sendIdleNudge = useCallback(() => {
+    if (wsRef.current?.readyState !== WebSocket.OPEN || replyingRef.current) return;
+    replyingRef.current = true;
+    setThinking(true);
+    wsRef.current.send(JSON.stringify({ type: "idle" }));
+  }, []);
+
   /** lekha pathano */
   const sendText = (text: string) => {
     if (!text.trim() || !prepare()) return false;
@@ -262,7 +285,7 @@ const useSocket = (handlers: SocketHandlers = {}) => {
     return shapeAt(line.steps, (now - line.start) * 1000 * scale);
   }, []);
 
-  return { isConnected, isThinking, isMuted, messages, sendText, sendVoice, isTalking, bargeIn, toggleMute, getMouth };
+  return { isConnected, isThinking, isMuted, messages, language, setLanguage, sendIdleNudge, sendText, sendVoice, isTalking, bargeIn, toggleMute, getMouth };
 };
 
 export default useSocket;

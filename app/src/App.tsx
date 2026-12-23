@@ -1,19 +1,16 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect } from "react";
 import Avatar from "./components/Avatar";
 import "./styles/app-ui.css";
 import useApp from "./hooks/useApp";
 import ChatRoom from "./components/ChatRoom";
-import useRecording from "./hooks/useRecording";
+import useVoice from "./hooks/useVoice";
+import Loader from "./components/Loader";
 import { useEmotion, type ExpressionName } from "./emotions";
 import useSocket from "./hooks/useSocket";
 
 const App: React.FC = () => {
-  const [blob, setBlob] = useState<Blob | null>(null); // shesh recording
-  const { isChat, toggleChat, setModelStatus } = useApp(); // chat khola/bondho
+  const { isChat, toggleChat, modelStatus, setModelStatus } = useApp(); // chat, model status
   const { expression, express, stop } = useEmotion(); // Siya'r pose ar face
-  const { startSpeaking, stopSpeaking, isSpeaking, isRecording, error } =
-    useRecording(); // mic
-
   const socket = useSocket({
     // server je mood pathay sei expression (lekha "" = browser voice bondho)
     onExpression: (name) => express(name, "", { keep: true }),
@@ -24,9 +21,19 @@ const App: React.FC = () => {
     },
   });
 
-  // recording shonar jonno link (purono link memory theke muche jay)
-  const blobUrl = useMemo(() => (blob ? URL.createObjectURL(blob) : ""), [blob]);
-  useEffect(() => () => URL.revokeObjectURL(blobUrl), [blobUrl]);
+  // mic: page load thekei shune, kotha thamlei pathay
+  const voice = useVoice({
+    isSiyaTalking: socket.isTalking,
+    onSpeechStart: () => { // apni bolle Siya chup kore shune
+      socket.bargeIn();
+      express("listening", "", { keep: true });
+    },
+    onSpeechEnd: (wav) => {
+      express("thinking", "", { keep: true }); // vabche
+      if (!socket.sendVoice(wav)) stop(); // server na thakle default pose
+    },
+    onNoise: stop,
+  });
 
   // test: browser console e likhun  express("dance")
   useEffect(() => {
@@ -37,27 +44,27 @@ const App: React.FC = () => {
     }
   }, [express]);
 
-  // Speak button: ek click e shuru, abar click e pathano
-  const handleClick = async () => {
-    if (!isRecording) {
-      socket.bargeIn(); // apni bolar somoy Siya chup
+  // ready na howa porjonto loading
+  const modelReady = modelStatus === "VRM READY";
+  const loading = !modelReady
+    ? modelStatus === "LOADING" ? "Siya load hocche..." : modelStatus
+    : !socket.isConnected ? "Server er sathe connect hocche..." : null;
+
+  // Speak button: mic on/off
+  const toggleMic = () => {
+    if (voice.isOn) {
+      voice.stop();
       stop();
-      if (await startSpeaking()) express("listening", "", { keep: true });
-      return;
-    }
-    const data = await stopSpeaking(); // recording bondho
-    if (!data) return;
-    setBlob(data.blob);
-    express("thinking", "", { keep: true }); // vabche
-    if (!(await socket.sendSpeech(data.blob))) stop(); // server e pathano
+    } else void voice.start();
   };
 
   return (
     <main className="app">
-      <section className={`avatar-card ${isChat && "active"}`}>
+      {loading && <Loader label={loading} />}
+      <section className={`avatar-card ${isChat ? "active" : ""}`}>
         <Avatar
           expression={expression}
-          isListening={isRecording}
+          isListening={voice.isHearing}
           onModelStatus={setModelStatus}
           smileIntensity={0.5}
           getMouth={socket.getMouth}
@@ -67,10 +74,11 @@ const App: React.FC = () => {
         />
         <div className="controls">
           <button
-            onClick={handleClick}
-            title={error ?? "Start talking with siya"}
+            onClick={toggleMic}
+            title={voice.error ?? (voice.isOn ? "Mic off korun" : "Mic on korun")}
+            aria-pressed={voice.isOn}
             type="button"
-            className={`mic-btn ${isRecording && "active"}`}
+            className={`mic-btn ${voice.isOn ? "active" : ""}`}
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -94,7 +102,7 @@ const App: React.FC = () => {
               <path d="M9 21h6" />
               <rect width="4" height="8" x="10" y="9" rx="2" />
             </svg>
-            <span>{isSpeaking ? "Speaking" : "Speak"}</span>
+            <span>{voice.isHearing ? "Hearing" : voice.isOn ? "Listening" : "Speak"}</span>
           </button>
           <button
             onClick={socket.toggleMute}
@@ -146,7 +154,6 @@ const App: React.FC = () => {
             </svg>
             <span>Start Chat</span>
           </button>
-          {blob && <audio controls src={blobUrl} />}
         </div>
       </section>
       {isChat && (

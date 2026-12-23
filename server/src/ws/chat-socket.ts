@@ -2,7 +2,7 @@
 //
 // Client -> Server
 //   { type: "chat", text }     lekha message
-//   binary                     voice (WAV file)
+//   binary                     voice (WAV file), kotha thamlei ashe
 //   { type: "greet" }          "Namastei" bolo
 //   { type: "barge_in" }       thamo
 //
@@ -12,14 +12,15 @@
 //   { type: "expression", name }   Siya'r expression
 //   { type: "chunk", text }        reply er lekha, ektu ektu kore
 //   { type: "sentence", text }     porer binary ta ei line er voice
-//   binary                         voice (PCM 16-bit, mono, 24kHz)
+//   binary                         voice (PCM 16-bit, mono, 24kHz), tukro tukro
+//   { type: "sentence_end" }       ei line er voice sesh
 //   { type: "done" }               reply sesh
 //   { type: "cancelled" }          barge_in er uttor
 //   { type: "error", message }     somossa
 
 import type http from "node:http"; // server er type
 import { timingSafeEqual } from "node:crypto"; // token nirapod vabe milano
-import { GoogleGenAI, type Chat } from "@google/genai"; // Gemini AI
+import { GoogleGenAI, ThinkingLevel, type Content, type Part } from "@google/genai"; // Gemini AI
 import { WebSocketServer, WebSocket } from "ws"; // WebSocket library
 import env from "../configs/config.js"; // .env value
 import { SYSTEM_PROMPT } from "../services/gemini.service.js"; // Siya'r personality
@@ -55,99 +56,162 @@ const validToken = (given: string | null): boolean => {
     return a.length === b.length && timingSafeEqual(a, b); // duita soman hote hobe
 };
 
-// lekha -> voice (Cartesia)
-const textToSpeech = async (text: string, signal: AbortSignal): Promise<Buffer> => {
-    const response = await fetch("https://api.cartesia.ai/tts/bytes", { // Cartesia ke request
-        method: "POST",
-        headers: {
-            Authorization: `Bearer ${env.CARTESIA_API}`, // API key
-            "Cartesia-Version": "2026-08-14", // API version
-            "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-            model_id: "sonic-3.6", // voice model
-            transcript: text, // ja bolte hobe
-            voice: { id: env.CARTESIA_VOICE_ID }, // kar golay bolbe
-            language: /[\u0980-\u09FF]/.test(text) ? "bn" : "en", // Bangla okkhor thakle Bangla
-            output_format: { container: "raw", encoding: "pcm_s16le", sample_rate: 24000 }, // kacha audio
-        }),
-        signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]), // thamale ba 45s por bondho
-    });
-    if (!response.ok) throw new Error(`Cartesia ${response.status}: ${await response.text()}`); // vul hole
-    return Buffer.from(await response.arrayBuffer()); // audio ferot
+// lekha -> voice (Cartesia). Audio ashte thakbe, puro tar jonno opekkha na
+const textToSpeech = async (text: string, signal: AbortSignal): Promise<Response> => {
+    for (let attempt = 1; ; attempt++) {
+        const response = await fetch("https://api.cartesia.ai/tts/bytes", { // Cartesia ke request
+            method: "POST",
+            headers: {
+                Authorization: `Bearer ${env.CARTESIA_API}`, // API key
+                "Cartesia-Version": "2026-08-14", // API version
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                model_id: "sonic-3.6", // voice model
+                transcript: text, // ja bolte hobe
+                voice: { id: env.CARTESIA_VOICE_ID }, // kar golay bolbe
+                language: /[\u0980-\u09FF]/.test(text) ? "bn" : "en", // Bangla okkhor thakle Bangla
+                output_format: { container: "raw", encoding: "pcm_s16le", sample_rate: 24000 }, // kacha audio
+            }),
+            signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]), // thamale ba 45s por bondho
+        });
+        if (response.ok) return response; // thik ache
+        if (response.status !== 429 || attempt === 4) throw new Error(`Cartesia ${response.status}: ${await response.text()}`);
+        await new Promise((done) => setTimeout(done, attempt * 300)); // beshi request, ektu por abar
+    }
 };
 
-// voice -> lekha (Gemini)
-const speechToText = async (wav: Buffer): Promise<string> => {
-    const response = await gemini.models.generateContent({
-        model: env.MODEL, // .env er model
-        contents: [{
-            role: "user",
-            parts: [
-                { inlineData: { mimeType: "audio/wav", data: wav.toString("base64") } }, // apnar voice
-                { text: "Write down exactly what is said, in the speaker's language. Only the words. Empty if there is no speech." },
-            ],
-        }],
-    });
-    return response.text?.trim() ?? ""; // ja shunlo
+// audio ashar sathe sathe client e pathano
+const forwardAudio = async (ws: WebSocket, response: Response, signal: AbortSignal) => {
+    let rest = Buffer.alloc(0); // joma audio
+    for await (const part of response.body!) {
+        if (signal.aborted || ws.readyState !== WebSocket.OPEN) return;
+        rest = Buffer.concat([rest, part]);
+        if (rest.length < 4800) continue; // kompokkhe 0.1 second joma hok
+        const even = rest.length - (rest.length % 2); // 16-bit tai jor songkhya byte
+        ws.send(rest.subarray(0, even));
+        rest = rest.subarray(even);
+    }
+    if (!signal.aborted && rest.length > 1) ws.send(rest.subarray(0, rest.length - (rest.length % 2))); // baki ta
 };
 
-// Gemini theke reply niye lekha ar voice pathano
-const answer = async (ws: WebSocket, chat: Chat, message: string, signal: AbortSignal) => {
+// Gemini ke kom "vabte" bola = taratari uttor. Model je level support kore seta mone rakhe
+const THINKING = [ThinkingLevel.MINIMAL, ThinkingLevel.LOW, undefined];
+let thinking = 0;
+const ask = async (contents: Content[]) => {
+    for (;;) {
+        const level = THINKING[thinking];
+        try {
+            return await gemini.models.generateContentStream({
+                model: env.MODEL, // .env er model
+                contents, // ager kotha + notun kotha
+                config: { systemInstruction: INSTRUCTION, ...(level && { thinkingConfig: { thinkingLevel: level } }) },
+            });
+        } catch (error) {
+            if (!level || (error as { status?: number }).status !== 400) throw error; // onno somossa
+            thinking++; // ei model e level ta nei, porer ta
+        }
+    }
+};
+
+const VOICE_RULE = "This is my voice message. Begin with <heard>the exact words I said, in my language</heard>, then your reply. If there is no clear speech, output only <heard></heard>.";
+
+interface Memory {
+    history: Content[]; // ager kothabarta
+    clips: Part[]; // je voice er uttor ekhono deya hoy ni
+}
+
+// ek call e Gemini theke reply, sathe sathe voice
+const answer = async (ws: WebSocket, memory: Memory, input: string | Part, signal: AbortSignal) => {
+    const isVoice = typeof input !== "string";
+    if (isVoice) memory.clips = [...memory.clips, input].slice(-3); // thema thema bola kotha ek sathe
+    const parts: Part[] = isVoice ? [...memory.clips, { text: VOICE_RULE }] : [{ text: input }];
+
+    let heard = isVoice ? "" : input; // user ki bollo
+    let reply = ""; // Siya ki bollo
     let buffer = ""; // je lekha ekhono bola hoy ni
-    let tagDone = false; // mood tag pora hoyeche kina
-    let queue = Promise.resolve(); // voice gulo serial e pathanor line
+    let stage: "heard" | "tag" | "text" = isVoice ? "heard" : "tag"; // reply er kon ongsho porchi
+    let queue = Promise.resolve(); // voice serial e pathanor line
+    let first = true; // prothom line?
 
     const speak = (sentence: string) => {
         const text = sentence.trim(); // age-pichhe faka baad
-        if (!text) return; // faka hole kichu na
-        const voice = textToSpeech(text, signal); // voice toiri shuru
-        voice.catch(() => { }); // error ta niche queue te dhora hobe
+        if (!text) return;
+        const voice = textToSpeech(text, signal); // sathe sathe voice chawa
+        voice.catch(() => { }); // error ta queue te dhora hobe
         queue = queue.then(async () => { // ager line er por
-            const pcm = await voice; // voice er opekkha
-            if (signal.aborted || ws.readyState !== WebSocket.OPEN) return; // thamano hole baad
+            const response = await voice;
+            if (signal.aborted) return;
             send(ws, { type: "sentence", text }); // age lekha
-            ws.send(pcm); // tarpor voice
+            await forwardAudio(ws, response, signal); // tarpor voice
+            send(ws, { type: "sentence_end" });
         });
-        queue.catch(() => { }); // niche await queue te dhora hobe
+        queue.catch(() => { });
     };
 
     const take = (text: string) => { // reply er notun ongsho
+        reply += text;
         send(ws, { type: "chunk", text }); // chat e dekhanor jonno
-        buffer += text; // jomao
-        let match: RegExpMatchArray | null;
-        while ((match = buffer.match(/^([\s\S]*?(?:[.!?](?=\s)|।|\n))([\s\S]*)$/))) { // purno line pele
-            speak(match[1]!); // bolo
-            buffer = match[2]!; // baki ta rakho
+        buffer += text;
+        for (;;) {
+            // prothom line comma te o kata hoy, jate voice taratari shuru hoy
+            const match = buffer.match(first
+                ? /^([\s\S]{12,}?[,.!?।](?=\s)|[\s\S]*?(?:[.!?](?=\s)|।|\n))([\s\S]*)$/
+                : /^([\s\S]*?(?:[.!?](?=\s)|।|\n))([\s\S]*)$/);
+            if (!match) break;
+            first = false;
+            speak(match[1]!);
+            buffer = match[2]!;
         }
     };
 
-    const readTag = () => { // shurur [cute] tag ber kora
-        const match = buffer.match(/^\s*\[(\w+)\]\s*/); // tag khoja
-        const name = match && EXPRESSIONS.includes(match[1]!) ? match[1]! : "smiling"; // na pele smiling
-        send(ws, { type: "expression", name }); // app ke janao
-        const rest = buffer.slice(match?.[0].length ?? 0); // tag bad diye baki lekha
-        buffer = "";
-        tagDone = true;
-        if (rest) take(rest);
+    const feed = (text: string, end = false) => { // Gemini theke asha lekha porashona
+        if (stage === "text") return void (text && heard && take(text)); // shoja reply
+        buffer += text;
+        if (stage === "heard") {
+            const match = buffer.match(/<heard>([\s\S]*?)<\/heard>\s*/);
+            const missing = !"<heard>".startsWith(buffer.trimStart().slice(0, 7)); // model tag dey ni
+            if (!match && !missing && !end) return; // aro lekha asuk
+            heard = match ? match[1]!.trim() : missing ? "(voice message)" : "";
+            buffer = match ? buffer.slice(match.index! + match[0].length) : missing ? buffer : "";
+            if (!heard) { // shudhu noise
+                memory.clips = [];
+                buffer = "";
+                stage = "text";
+                return;
+            }
+            send(ws, { type: "user", text: heard }); // chat e apnar kotha
+            stage = "tag";
+        }
+        if (stage === "tag") {
+            const match = buffer.match(/^\s*\[(\w+)\]\s*/); // [cute] er moto mood
+            if (!match && !end && buffer.length < 30) return;
+            const name = match && EXPRESSIONS.includes(match[1]!) ? match[1]! : "smiling";
+            send(ws, { type: "expression", name });
+            const rest = buffer.slice(match?.[0].length ?? 0);
+            buffer = "";
+            stage = "text";
+            if (rest) take(rest);
+        }
     };
 
-    const stream = await chat.sendMessageStream({ message }); // Gemini ke jiggesh
-
-    for await (const chunk of stream) { // reply ektu ektu kore ase
-        if (signal.aborted || !chunk.text) continue; // thamale porbo kintu pathabo na (history thik thake)
-        if (tagDone) {
-            take(chunk.text);
-        } else {
-            buffer += chunk.text; // tag puro asha porjonto jomao
-            if (buffer.includes("]") || buffer.length > 30) readTag();
+    try {
+        const stream = await ask([...memory.history, { role: "user", parts }]);
+        for await (const chunk of stream) {
+            if (signal.aborted) break; // user abar kotha bolche
+            if (chunk.text) feed(chunk.text);
+        }
+        if (signal.aborted) return;
+        feed("", true); // baki ta
+        speak(buffer); // shesh line
+        await queue; // shob voice pathano porjonto
+    } finally {
+        if (reply.trim()) { // uttor shuru hole kotha ta mone rakho
+            memory.history.push({ role: "user", parts: [{ text: heard }] }, { role: "model", parts: [{ text: reply }] });
+            memory.history.splice(0, memory.history.length - 30); // shesh 15 ta adan-prodan
+            memory.clips = [];
         }
     }
-
-    if (signal.aborted) return; // thamano hoyeche
-    if (!tagDone) readTag(); // khub choto reply
-    speak(buffer); // shesh line
-    await queue; // shob voice pathano porjonto opekkha
 };
 
 const createChatSocket = (server: http.Server) => {
@@ -167,7 +231,7 @@ const createChatSocket = (server: http.Server) => {
     });
 
     wss.on("connection", (ws) => { // notun client
-        const chat = gemini.chats.create({ model: env.MODEL, config: { systemInstruction: INSTRUCTION } }); // kotha mone rakhe
+        const memory: Memory = { history: [], clips: [] }; // ei client er kotha
         let active: AbortController | null = null; // ekhon je reply cholche
 
         const cancel = () => {
@@ -192,13 +256,8 @@ const createChatSocket = (server: http.Server) => {
 
         ws.on("message", (raw, isBinary) => { // client theke kichu elo
             if (isBinary) { // voice
-                void run(async (signal) => {
-                    const text = await speechToText(raw as Buffer); // lekha banao
-                    if (signal.aborted) return;
-                    if (!text) return send(ws, { type: "error", message: "Kichu shunte pai ni, abar bolun." });
-                    send(ws, { type: "user", text }); // chat e dekhao
-                    await answer(ws, chat, text, signal); // reply
-                });
+                const clip: Part = { inlineData: { mimeType: "audio/wav", data: (raw as Buffer).toString("base64") } };
+                void run((signal) => answer(ws, memory, clip, signal));
                 return;
             }
 
@@ -215,17 +274,18 @@ const createChatSocket = (server: http.Server) => {
             }
             if (msg.type === "greet") { // shurur "Namastei"
                 void run(async (signal) => {
-                    const pcm = await textToSpeech("Namastei!", signal);
+                    const voice = await textToSpeech("Namastei!", signal);
                     if (signal.aborted) return;
                     send(ws, { type: "expression", name: "namaste" });
                     send(ws, { type: "sentence", text: "Namastei!" });
-                    ws.send(pcm);
+                    await forwardAudio(ws, voice, signal);
+                    send(ws, { type: "sentence_end" });
                 });
                 return;
             }
             if (msg.type === "chat" && typeof msg.text === "string" && msg.text.trim()) { // lekha
                 const text = msg.text.trim().slice(0, 5000); // 5000 okkhor porjonto
-                void run((signal) => answer(ws, chat, text, signal));
+                void run((signal) => answer(ws, memory, text, signal));
             }
         });
 

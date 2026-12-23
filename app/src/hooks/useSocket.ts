@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { shapeAt, toLipSteps, totalMs, type LipStep } from "../emotions/lipSync";
 import type { ExpressionName } from "../emotions";
-import { toWav } from "./toWav";
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || "ws://localhost:3000/ws/assistant"; // server thikana
 const TOKEN = import.meta.env.VITE_ASSISTANT_TOKEN ?? ""; // app/.env.local theke
@@ -23,7 +22,8 @@ export interface SocketHandlers {
 interface Line {
   steps: LipStep[]; // thot er shape
   start: number; // kokhon bajbe
-  duration: number; // koto second
+  end: number; // kokhon sesh
+  done: boolean; // puro voice eshe geche?
 }
 
 const useSocket = (handlers: SocketHandlers = {}) => {
@@ -45,11 +45,11 @@ const useSocket = (handlers: SocketHandlers = {}) => {
   const linesRef = useRef<Line[]>([]); // lip sync er timing
   const endRef = useRef(0); // porer audio kokhon shuru
   const textRef = useRef(""); // je line er voice asche
+  const lineRef = useRef<Line | null>(null); // cholti line er lip timing
   const replyingRef = useRef(false); // server ekhono reply dicche?
   const replyIdRef = useRef<number | null>(null); // cholti Siya bubble
   const ignoreRef = useRef(false); // thamanor por purono data baad
   const greetedRef = useRef(false); // "Namastei" ekbar e
-  const turnRef = useRef(0); // voice pathanor majhe thamano dhora
 
   // chat e notun message
   const addMessage = useCallback((from: ChatMessage["from"], text: string) => {
@@ -79,6 +79,7 @@ const useSocket = (handlers: SocketHandlers = {}) => {
     });
     sourcesRef.current.clear();
     linesRef.current = [];
+    lineRef.current = null;
     endRef.current = 0;
   }, []);
 
@@ -100,9 +101,13 @@ const useSocket = (handlers: SocketHandlers = {}) => {
     source.buffer = buffer;
     source.connect(gainRef.current!);
 
-    const start = Math.max(ctx.currentTime + 0.05, endRef.current); // ager line er por
+    const start = Math.max(ctx.currentTime + 0.08, endRef.current); // ager tukro'r por
     endRef.current = start + buffer.duration;
-    linesRef.current.push({ steps: toLipSteps(textRef.current), start, duration: buffer.duration });
+    if (!lineRef.current) { // notun line er prothom tukro
+      lineRef.current = { steps: toLipSteps(textRef.current), start, end: endRef.current, done: false };
+      linesRef.current = [...linesRef.current.slice(-20), lineRef.current];
+    }
+    lineRef.current.end = endRef.current;
 
     source.onended = () => {
       sourcesRef.current.delete(source);
@@ -149,7 +154,11 @@ const useSocket = (handlers: SocketHandlers = {}) => {
 
         if (msg.type === "user") addMessage("me", msg.text); // apnar voice er lekha
         if (msg.type === "expression") handlersRef.current.onExpression?.(msg.name);
-        if (msg.type === "sentence") textRef.current = msg.text; // porer voice er lekha
+        if (msg.type === "sentence") { // porer voice er lekha
+          textRef.current = msg.text;
+          lineRef.current = null;
+        }
+        if (msg.type === "sentence_end" && lineRef.current) lineRef.current.done = true;
         if (msg.type === "chunk") { // reply er lekha jora deya
           setThinking(false);
           if (replyIdRef.current === null) {
@@ -194,7 +203,6 @@ const useSocket = (handlers: SocketHandlers = {}) => {
 
   /** Siya ke thamano */
   const bargeIn = useCallback(() => {
-    turnRef.current++;
     stopAudio();
     replyingRef.current = false;
     replyIdRef.current = null;
@@ -228,22 +236,15 @@ const useSocket = (handlers: SocketHandlers = {}) => {
     return true;
   };
 
-  /** voice pathano */
-  const sendSpeech = async (blob: Blob) => {
-    if (!prepare()) return false;
-    const turn = turnRef.current;
-    try {
-      const wav = await toWav(blob); // webm -> wav
-      if (turn === turnRef.current) wsRef.current?.send(wav); // majhe thamale pathabe na
-      return true;
-    } catch (error) {
-      console.error(error);
-      replyingRef.current = false;
-      setThinking(false);
-      handlersRef.current.onError?.("Recording porte parlam na, abar bolun.");
-      return false;
-    }
+  /** voice (WAV) pathano */
+  const sendVoice = (wav: ArrayBuffer) => {
+    if (wsRef.current?.readyState !== WebSocket.OPEN || !prepare()) return false;
+    wsRef.current.send(wav);
+    return true;
   };
+
+  /** Siya'r voice ekhon bajche? */
+  const isTalking = useCallback(() => sourcesRef.current.size > 0, []);
 
   /** sound on/off */
   const toggleMute = useCallback(() => {
@@ -255,13 +256,13 @@ const useSocket = (handlers: SocketHandlers = {}) => {
   /** Avatar proti frame e eta theke thot er shape ney */
   const getMouth = useCallback(() => {
     const now = ctxRef.current?.currentTime ?? 0;
-    const line = linesRef.current.find((l) => now >= l.start && now < l.start + l.duration);
+    const line = linesRef.current.find((l) => now >= l.start && now < l.end);
     if (!line) return null; // chup
-    const scale = totalMs(line.steps) / (line.duration * 1000); // lekha ar voice er length milano
+    const scale = line.done ? totalMs(line.steps) / ((line.end - line.start) * 1000) : 1; // lekha ar voice er length milano
     return shapeAt(line.steps, (now - line.start) * 1000 * scale);
   }, []);
 
-  return { isConnected, isThinking, isMuted, messages, sendText, sendSpeech, bargeIn, toggleMute, getMouth };
+  return { isConnected, isThinking, isMuted, messages, sendText, sendVoice, isTalking, bargeIn, toggleMute, getMouth };
 };
 
 export default useSocket;

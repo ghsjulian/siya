@@ -18,6 +18,7 @@ interface Speech {
 const useEmotion = () => {
   const [expression, setExpression] = useState<ExpressionName>(DEFAULT_EXPRESSION);
   const [isMuted, setMuted] = useState(false);
+  const [isSpeaking, setSpeaking] = useState(false);
 
   const mutedRef = useRef(false);
   const speechRef = useRef<Speech | null>(null);
@@ -30,6 +31,7 @@ const useEmotion = () => {
     timersRef.current.forEach(window.clearTimeout);
     timersRef.current = [];
     speechRef.current = null;
+    setSpeaking(false);
     audioRef.current?.pause();
     audioRef.current = null;
     window.speechSynthesis?.cancel();
@@ -62,6 +64,7 @@ const useEmotion = () => {
         if (finished || turn !== turnRef.current) return;
         finished = true;
         speechRef.current = null;
+        setSpeaking(false);
         if (!options.keep) {
           after((target.hold ?? 1.5) * 1000, () => setExpression(DEFAULT_EXPRESSION));
         }
@@ -75,6 +78,7 @@ const useEmotion = () => {
         speechRef.current = null; // awaj shuru howa porjonto opekkha
         audio.onplaying = () => {
           if (turn !== turnRef.current) return;
+          setSpeaking(true);
           // thot er timing voice er length e milano
           if (Number.isFinite(audio.duration) && audio.duration > 0) {
             speech.speed = length / (audio.duration * 1000);
@@ -85,6 +89,7 @@ const useEmotion = () => {
         audio.onended = finish;
         const fallback = () => {
           if (turn !== turnRef.current) return;
+          setSpeaking(true);
           speech.startedAt = performance.now();
           speechRef.current = speech;
           after(length, finish);
@@ -98,6 +103,7 @@ const useEmotion = () => {
         voice.lang = /[ঀ-৿]/.test(text) ? "bn-BD" : "en-US";
         voice.pitch = 1.3;
         voice.onstart = () => {
+          setSpeaking(true);
           speech.startedAt = performance.now();
         };
         voice.onend = finish;
@@ -134,7 +140,7 @@ const useEmotion = () => {
 
   useEffect(() => silence, [silence]);
 
-  return { expression, express, stop, isMuted, toggleMute, getMouth };
+  return { expression, express, stop, isMuted, isSpeaking, toggleMute, getMouth };
 };
 
 export default useEmotion;

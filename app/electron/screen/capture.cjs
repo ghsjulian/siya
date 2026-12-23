@@ -9,7 +9,8 @@ async function readRestoreToken() {
   try {
     if (!safeStorage.isEncryptionAvailable()) return undefined;
     const encrypted = await fs.readFile(tokenFile());
-    return await safeStorage.decryptStringAsync(encrypted);
+    const decrypted = await safeStorage.decryptStringAsync(encrypted);
+    return decrypted.result;
   } catch {
     return undefined;
   }

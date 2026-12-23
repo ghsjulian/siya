@@ -9,6 +9,7 @@ import Loader from "./components/Loader";
 import { useEmotion, type ExpressionName } from "./emotions";
 import useSocket from "./hooks/useSocket";
 import { parseDesktopCommand } from "./desktop/command-parser";
+import { parseAutomationCommand } from "./desktop/automation-parser";
 
 const App: React.FC = () => {
   const { isChat, toggleChat, modelStatus, setModelStatus } = useApp(); // chat, model status
@@ -18,231 +19,45 @@ const App: React.FC = () => {
   const [offlineRequested, setOfflineRequested] = useState(false);
   const [desktopNotice, setDesktopNotice] = useState(""); // Desktop task-er result dekhanor jonno
 
-  // User-er kotha known desktop command hole Electron-ke pathai.
-  const handleDesktopCommand = useCallback(async (text: string) => {
-    const command = parseDesktopCommand(text); // Kotha theke command ber kori
-    if (!command || !window.siyaDesktop?.isDesktop) return; // Web browser hole skip
+  // Voice transcript theke command bujhe Electron automation chalai.
+  const handleDesktopCommand = useCallback(async (text: string): Promise<boolean> => {
+    const lower = text.trim().toLowerCase();
 
-    setDesktopNotice("Siya is working..."); // Kaj cholche
+    // "Stop" bollei current voice/automation stop; mic chalu thakbe.
+    if (/^(stop|cancel|থামো|বন্ধ করো|theme jao|bondho koro)$/i.test(lower)) {
+      socketStopRef.current?.();
+      return true;
+    }
+
+    // "Chup thako" = voice output mute, microphone on thakbe.
+    if (/^(chup thako|chup koro|be quiet|stop talking|চুপ থাকো|চুপ করো)$/i.test(lower)) {
+      muteRef.current?.(true);
+      socketStopRef.current?.();
+      return true;
+    }
+    // "Siya kotha bolo" = abar voice output on.
+    if (/^(siya kotha bolo|talk siya|speak siya|unmute siya|সিয়া কথা বলো)$/i.test(lower)) {
+      muteRef.current?.(false);
+      return true;
+    }
+
+    const action = parseAutomationCommand(text);
+    const desktopCommand = parseDesktopCommand(text);
+    if ((!action && !desktopCommand) || !window.siyaDesktop?.isDesktop) return false;
+
+    setDesktopNotice("Siya is working...");
     try {
-      const result = await window.siyaDesktop.runTask(command); // Main Process-e task pathai
-      setDesktopNotice(result.message); // Success ba OS-er error dekhai
+      const result = action
+        ? await window.siyaDesktop.automate(action)
+        : await window.siyaDesktop.runTask(desktopCommand!);
+      setDesktopNotice(result.message);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown desktop error";
-      setDesktopNotice("Could not complete the task: " + message); // Asol error user-ke janai
+      setDesktopNotice("Could not complete the task: " + message);
     }
-
-    window.setTimeout(() => setDesktopNotice(""), 7000); // 7 second por notice hide
+    window.setTimeout(() => setDesktopNotice(""), 7000);
+    return true; // command complete; Gemini-r duplicate answer block.
   }, []);
 
-  // chat khola ba bondho
-  const handleChat = () => {
-    if (isChat) setClosing(true); // age animation, tarpor bondho
-    else toggleChat();
-  };
-
-  // bondho howar animation sesh hole asholei bondho
-  const handleChatClosed = (e: React.AnimationEvent) => {
-    if (!isClosing || e.target !== e.currentTarget) return; // bubble er animation baad
-    setClosing(false);
-    toggleChat();
-  };
-  const socket = useSocket({
-    // server je mood pathay sei expression (lekha "" = browser voice bondho)
-    onExpression: (name) => express(name, "", { keep: true }),
-    onUser: (text) => { void handleDesktopCommand(text); }, // Voice/text command check
-    onIdle: stop, // kotha sesh hole default pose
-    onOffline: () => setOfflineRequested(true),
-    onError: (message) => {
-      console.warn(message);
-      express("confused", ""); // bujhte pare ni
-    },
-  });
-
-  // mic: button click korle shuru hoy; turn-er majhe listening chalu thake
-  const voice = useVoice({
-    isSiyaTalking: socket.isTalking,
-    onSpeechStart: () => { // apni bolle Siya chup kore shune
-      socket.bargeIn();
-      express("listening", "", { keep: true });
-    },
-    onSpeechEnd: (wav) => {
-      express("thinking", "", { keep: true }); // vabche
-      if (!socket.sendVoice(wav)) stop(); // server na thakle default pose
-    },
-    onNoise: stop,
-    onSilence: socket.sendIdleNudge, // after 10 seconds, Siya checks in without stopping the mic
-  });
-
-  // test: browser console e likhun  express("dance")
-  useEffect(() => {
-    if (import.meta.env.DEV) {
-      Object.assign(window, {
-        express: (name: ExpressionName, sentence?: string) => express(name, sentence),
-      });
-    }
-  }, [express]);
-
-  useEffect(() => {
-    if (!offlineRequested) return;
-    setManualMicOff(true);
-    voice.stop();
-    setOfflineRequested(false);
-  }, [offlineRequested, voice.stop]);
-
-  // ready na howa porjonto loading
-  const modelReady = modelStatus === "VRM READY";
-
-  // Ask for mic permission and start listening automatically once the avatar and server are ready.
-  useEffect(() => {
-    if (modelReady && socket.isConnected && !voice.isOn && !manualMicOff) void voice.start();
-  }, [modelReady, socket.isConnected, voice.isOn, voice.start, manualMicOff]);
-  const loading = !modelReady
-    ? modelStatus === "LOADING" ? "Loading Siya..." : modelStatus
-    : !socket.isConnected ? "Connecting to server..." : null;
-
-  // Speak button: mic on/off
-  const toggleMic = () => {
-    if (voice.isOn) {
-      setManualMicOff(true);
-      voice.stop();
-      stop();
-    } else {
-      setManualMicOff(false);
-      void voice.start();
-    }
-  };
-
-  return (
-    <main className={`app ${loading ? "" : "ready"}`}>
-      {desktopNotice && (
-        <div role="status" aria-live="polite" style={{
-          position: "fixed", top: 18, left: "50%", transform: "translateX(-50%)",
-          zIndex: 1000, maxWidth: "min(90vw, 560px)", padding: "12px 18px",
-          borderRadius: 14, background: "rgba(25, 20, 45, 0.96)",
-          border: "1px solid rgba(160, 120, 255, 0.65)", color: "#fff",
-          boxShadow: "0 10px 35px rgba(0,0,0,.35)", fontSize: 14
-        }}>{desktopNotice}</div>
-      )}
-      {loading && <Loader label={loading} />}
-      <section className={`avatar-card ${isChat ? "active" : ""}`}>
-        <div className="language-picker">
-          <label htmlFor="siya-language">Siya speaks</label>
-          <select id="siya-language" value={socket.language} onChange={(e) => socket.setLanguage(e.target.value as "en" | "bn" | "hi")}>
-            <option value="en">English</option>
-            <option value="bn">বাংলা</option>
-            <option value="hi">हिन्दी</option>
-          </select>
-        </div>
-        <Avatar
-          expression={expression}
-          isListening={voice.isHearing}
-          onModelStatus={setModelStatus}
-          smileIntensity={0.5}
-          getMouth={socket.getMouth}
-          enableLipSync
-          enableBlinking
-          enableEyeGaze
-        />
-        <div className="controls">
-          <button
-            onClick={toggleMic}
-            title={voice.error ?? (voice.isOn ? "Turn mic off" : "Turn mic on")}
-            aria-pressed={voice.isOn}
-            type="button"
-            className={`mic-btn ${voice.isOn ? "active" : ""}`}
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="lucide lucide-mic-audio-lines preview-icon"
-            >
-              <path d="M10 3v2.341" />
-              <path d="M12 17v4" />
-              <path d="M14 5v.341" />
-              <path d="M18 5v13" />
-              <path d="M2 10v3" />
-              <path d="M22 10v3" />
-              <path d="M6 6v11" />
-              <path d="M9 21h6" />
-              <rect width="4" height="8" x="10" y="9" rx="2" />
-            </svg>
-            <span>{voice.isHearing ? "Hearing" : voice.isOn ? "Listening" : "Speak"}</span>
-          </button>
-          <button
-            onClick={socket.toggleMute}
-            title={socket.isMuted ? "Unmute siya" : "Mute siya"}
-            aria-pressed={socket.isMuted}
-            type="button"
-            className={`mic-btn ${socket.isMuted ? "active" : ""}`}
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="lucide lucide-volume-off preview-icon"
-            >
-              <path d="M16 9a5 5 0 0 1 .95 2.293" />
-              <path d="M19.364 5.636a9 9 0 0 1 1.889 9.96" />
-              <path d="m2 2 20 20" />
-              <path d="m7 7-.587.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298V11" />
-              <path d="M9.828 4.172A.686.686 0 0 1 11 4.657v.686" />
-            </svg>
-            <span>Mute</span>
-          </button>
-          <button
-            title="Open Chat"
-            onClick={handleChat}
-            type="button"
-            className={`mic-btn ${isChat ? "active" : ""}`}
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="lucide lucide-messages-circle preview-icon"
-            >
-              <path d="M19.95 10.05a7 7 0 0 1 1.412 7.872 1 1 0 0 0-.058.787l.675 2.089a1 1 0 0 1-1.236 1.168l-2.155-.631a1 1 0 0 0-.745.06 7 7 0 0 1-7.793-1.445" />
-              <path d="M2.696 12.708a1 1 0 0 0-.058-.785 7 7 0 1 1 3.518 3.473 1 1 0 0 0-.744-.061l-2.155.63a1 1 0 0 1-1.236-1.167z" />
-            </svg>
-            <span>Start Chat</span>
-          </button>
-        </div>
-      </section>
-      {isChat && (
-        <section
-          className={`right-section active ${isClosing ? "closing" : "opening"}`}
-          onAnimationEnd={handleChatClosed}
-        >
-          <ChatRoom
-            onClose={handleChat}
-            messages={socket.messages}
-            isThinking={socket.isThinking}
-            onSend={socket.sendText}
-          />
-        </section>
-      )}
-    </main>
-  );
-};
-
-export default App;
+  const socketStopRef = React.useRef<(() => void) | null>(null);
+  const muteRef = React.useRef<((value: boolean) => void) | null>(null);

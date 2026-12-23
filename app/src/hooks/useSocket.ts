@@ -164,8 +164,10 @@ const useSocket = (handlers: SocketHandlers = {}) => {
 
         if (msg.type === "user") {
           addMessage("me", msg.text); // apnar voice er lekha
-          Promise.resolve(handlersRef.current.onUser?.(msg.text)).then((handled) => {\n            if (!handled || ws.readyState !== WebSocket.OPEN) return;
-            // Desktop command handle hoye gele Gemini-r duplicate spoken reply cancel kori.\n            ignoreRef.current = true;
+          Promise.resolve(handlersRef.current.onUser?.(msg.text)).then((handled) => {
+            if (!handled || ws.readyState !== WebSocket.OPEN) return;
+            // Desktop command handle hoye gele Gemini-r duplicate spoken reply cancel kori.
+            ignoreRef.current = true;
             stopAudio();
             replyingRef.current = false;
             setThinking(false);

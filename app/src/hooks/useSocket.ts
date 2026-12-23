@@ -303,6 +303,16 @@ const useSocket = (handlers: SocketHandlers = {}) => {
     return true;
   }, []);
 
+  /** Siya-ke exact, short follow-up voice line bolano; Gemini response generate kore na. */
+  const speakText = useCallback((text: string) => {
+    const ws = wsRef.current;
+    const line = text.trim().slice(0, 500);
+    if (!line || ws?.readyState !== WebSocket.OPEN) return false;
+    bargeIn();
+    ws.send(JSON.stringify({ type: "assistant_say", text: line }));
+    return true;
+  }, [bargeIn]);
+
   /** voice (WAV) pathano */
   const sendVoice = (wav: ArrayBuffer) => {
     if (wsRef.current?.readyState !== WebSocket.OPEN || !prepare()) return false;
@@ -331,7 +341,7 @@ const useSocket = (handlers: SocketHandlers = {}) => {
     return shapeAt(line.steps, (now - line.start) * 1000 * scale);
   }, []);
 
-  return { isConnected, isThinking, isMuted, messages, language, setLanguage, sendText, sendVoice, sendVisualTask, isTalking, bargeIn, toggleMute, setMuted: setVoiceMuted, getMouth };
+  return { isConnected, isThinking, isMuted, messages, language, setLanguage, sendText, sendVoice, sendVisualTask, speakText, isTalking, bargeIn, toggleMute, setMuted: setVoiceMuted, getMouth };
 };
 
 export default useSocket;

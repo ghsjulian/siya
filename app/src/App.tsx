@@ -22,10 +22,12 @@ const App: React.FC = () => {
 
   const socketStopRef = React.useRef<(() => void) | null>(null);
   const muteRef = React.useRef<((value: boolean) => void) | null>(null);
+  const speakTextRef = React.useRef<((text: string) => boolean) | null>(null);
+  const languageRef = React.useRef<"en" | "bn" | "hi">("en");
   const visualTaskRef = React.useRef<((task: string, capture: ScreenCapture) => boolean) | null>(null);
   const visualPlanRef = React.useRef<((plan: VisualPlan) => void) | null>(null);
   const lastCaptureRef = React.useRef<ScreenCapture | null>(null);
-  const visualTaskStateRef = React.useRef<{ task: string; verifying: boolean; requestId: number } | null>(null);
+  const visualTaskStateRef = React.useRef<{ task: string; verifying: boolean; requestId: number; attempt: number } | null>(null);
   const visualCancelledRef = React.useRef(false);
   const visualRequestIdRef = React.useRef(0);
 
@@ -48,6 +50,18 @@ const App: React.FC = () => {
       return true;
     }
 
+    // Explicit wake phrase: acknowledge locally instead of sending it to Gemini.
+    if (/^(?:siya here|hey siya|hello siya|সিয়া এখানে|হেই সিয়া|सिया यहाँ है)$/i.test(command)) {
+      const wakeReply = languageRef.current === "bn"
+        ? "আমি আছি। কী করতে হবে বলো?"
+        : languageRef.current === "hi"
+          ? "मैं यहीं हूँ। बताओ, क्या करना है?"
+          : "I'm here. What would you like me to do?";
+      // onUser() returns true after this callback; speak after its barge-in message.
+      window.setTimeout(() => speakTextRef.current?.(wakeReply), 0);
+      return true;
+    }
+
     // Wake Siya's voice again.
     if (/^(haa ekhon kotha bolo|ha ekhon kotha bolo|haan ekhon kotha bolo|হ্যাঁ এখন কথা বলো|এখন কথা বলো|siya kotha bolo|talk siya|speak siya|unmute siya|সিয়া কথা বলো)$/i.test(command)) {
       muteRef.current?.(false);
@@ -62,7 +76,7 @@ const App: React.FC = () => {
     if (action?.type === "visual_task") {
       const requestId = ++visualRequestIdRef.current;
       visualCancelledRef.current = false;
-      visualTaskStateRef.current = { task: action.task, verifying: false, requestId };
+      visualTaskStateRef.current = { task: action.task, verifying: false, requestId, attempt: 0 };
       setDesktopNotice("Please allow Siya to view the screen in the system sharing dialog...");
       void (async () => {
         try {
@@ -91,6 +105,16 @@ const App: React.FC = () => {
           ? await window.siyaDesktop!.automate(action)
           : await window.siyaDesktop!.runTask(desktopCommand!);
         setDesktopNotice(result.message);
+        // Opening a known folder starts a guided, multi-turn desktop task.
+        if (desktopCommand?.type === "open_folder" && result.success) {
+          const folderLabel = desktopCommand.folder.charAt(0).toUpperCase() + desktopCommand.folder.slice(1);
+          const followUp = languageRef.current === "bn"
+            ? `${folderLabel} ফোল্ডারটি খুলেছি। এখানে কী করতে চাও?`
+            : languageRef.current === "hi"
+              ? `${folderLabel} फ़ोल्डर खुल गया है। यहाँ क्या करना चाहोगे?`
+              : `${folderLabel} folder opened. What would you like me to do here?`;
+          speakTextRef.current?.(followUp);
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : "Unknown desktop error";
         setDesktopNotice("Could not complete the task: " + message);
@@ -136,6 +160,8 @@ const App: React.FC = () => {
     void window.siyaDesktop?.stopAutomation(); // Stop active mouse/keyboard task.
   };
   muteRef.current = socket.setMuted; // Mic remains active while speaker is muted.
+  speakTextRef.current = socket.speakText;
+  languageRef.current = socket.language;
   visualTaskRef.current = socket.sendVisualTask; // Send screenshots to remote vision model.
 
   // Vision plan-er prottekta action validate kore Electron engine-e sequentially chalai.
@@ -145,9 +171,36 @@ const App: React.FC = () => {
         const state = visualTaskStateRef.current;
         if (!state || state.requestId !== visualRequestIdRef.current || visualCancelledRef.current) return;
         if (state.verifying) {
-          // Second screenshot is read-only: report whether the task visibly succeeded.
+          if (plan.complete) {
+            visualTaskStateRef.current = null;
+            setDesktopNotice("Verified complete: " + plan.explanation);
+            speakTextRef.current?.(plan.explanation);
+            window.setTimeout(() => setDesktopNotice(""), 9000);
+            return;
+          }
+
+          // Bounded observe-act-verify loop: re-plan from a fresh screenshot twice.
+          if (state.attempt < 2 && lastCaptureRef.current) {
+            const nextState = { ...state, verifying: false, attempt: state.attempt + 1 };
+            visualTaskStateRef.current = nextState;
+            setDesktopNotice("Not complete yet. Re-scanning the window (" + (nextState.attempt + 1) + "/3)...");
+            if (!visualTaskRef.current?.(state.task, lastCaptureRef.current)) {
+              throw new Error("Could not send the updated screenshot for another attempt.");
+            }
+            return;
+          }
+
           visualTaskStateRef.current = null;
-          setDesktopNotice((plan.complete ? "Verified complete: " : "Verification result: ") + plan.explanation);
+          setDesktopNotice("Not fully verified: " + plan.explanation);
+          speakTextRef.current?.("I could not fully verify that. " + plan.explanation);
+          window.setTimeout(() => setDesktopNotice(""), 9000);
+          return;
+        }
+
+        if (plan.complete) {
+          visualTaskStateRef.current = null;
+          setDesktopNotice("Screen scan: " + plan.explanation);
+          speakTextRef.current?.(plan.explanation);
           window.setTimeout(() => setDesktopNotice(""), 9000);
           return;
         }
@@ -155,6 +208,7 @@ const App: React.FC = () => {
         if (!plan.actions.length) {
           visualTaskStateRef.current = null;
           setDesktopNotice(plan.explanation || "I could not find a safe visible action.");
+          if (plan.explanation) speakTextRef.current?.(plan.explanation);
           window.setTimeout(() => setDesktopNotice(""), 9000);
           return;
         }
@@ -180,7 +234,7 @@ const App: React.FC = () => {
         const verificationCapture = await window.siyaDesktop!.captureScreen();
         if (visualCancelledRef.current || state.requestId !== visualRequestIdRef.current) throw new Error("Stopped by the user.");
         lastCaptureRef.current = verificationCapture;
-        visualTaskStateRef.current = { task, verifying: true, requestId: state.requestId };
+        visualTaskStateRef.current = { task, verifying: true, requestId: state.requestId, attempt: state.attempt };
         if (!visualTaskRef.current?.("VERIFY_ONLY: Check whether this task is now complete: " + task, verificationCapture)) {
           throw new Error("The task ran, but its result could not be sent for visual verification.");
         }

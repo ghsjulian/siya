@@ -124,6 +124,7 @@ const useVoice = (handlers: VoiceHandlers) => {
       let silent = 0; // koto ms chup
       let lastVoiceAt = Date.now(); // last detected speech time
       let silenceNotified = false; // one check-in per quiet period
+      let lastSilenceAttemptAt = 0; // throttle retries while Siya is busy
 
       node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
         const ms = (data.length / rate) * 1000; // ei frame koto ms
@@ -148,7 +149,8 @@ const useVoice = (handlers: VoiceHandlers) => {
 
         if (!speaking) {
           // Keep listening; Siya checks in once after 10 seconds, then waits for speech.
-          if (Date.now() - lastVoiceAt >= INACTIVITY_MS && !silenceNotified && !talking) {
+          if (Date.now() - lastVoiceAt >= INACTIVITY_MS && !silenceNotified && !talking && Date.now() - lastSilenceAttemptAt >= 1000) {
+            lastSilenceAttemptAt = Date.now();
             const sent = handlersRef.current.onSilence?.();
             if (sent !== false) silenceNotified = true;
           }

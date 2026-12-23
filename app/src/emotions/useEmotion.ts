@@ -3,9 +3,9 @@ import { DEFAULT_EXPRESSION, EXPRESSIONS, type ExpressionName } from "./expressi
 import { shapeAt, toLipSteps, totalMs, type LipStep } from "./lipSync";
 
 export interface ExpressOptions {
-  /** Voice file from the server. Without it the browser voice is used. */
+  /** server er voice file. na dile browser er voice */
   audioUrl?: string;
-  /** Stay in this expression until express() or stop() is called. */
+  /** express() ba stop() na dakha porjonto ei expression thakbe */
   keep?: boolean;
 }
 
@@ -23,7 +23,7 @@ const useEmotion = () => {
   const speechRef = useRef<Speech | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const timersRef = useRef<number[]>([]);
-  const turnRef = useRef(0); // ignores events from older sentences
+  const turnRef = useRef(0); // purono line er event baad
 
   const silence = useCallback(() => {
     turnRef.current++;
@@ -35,7 +35,7 @@ const useEmotion = () => {
     window.speechSynthesis?.cancel();
   }, []);
 
-  /** Show an expression and say a sentence with matching lips. */
+  /** expression dekhano ar thot miliye line bola */
   const express = useCallback(
     (name: ExpressionName, sentence?: string, options: ExpressOptions = {}) => {
       const target = EXPRESSIONS[name];
@@ -72,10 +72,10 @@ const useEmotion = () => {
         const audio = new Audio(options.audioUrl);
         audioRef.current = audio;
         audio.muted = mutedRef.current;
-        speechRef.current = null; // wait until the sound really starts
+        speechRef.current = null; // awaj shuru howa porjonto opekkha
         audio.onplaying = () => {
           if (turn !== turnRef.current) return;
-          // stretch the lip movement to the length of the voice
+          // thot er timing voice er length e milano
           if (Number.isFinite(audio.duration) && audio.duration > 0) {
             speech.speed = length / (audio.duration * 1000);
           }
@@ -103,15 +103,15 @@ const useEmotion = () => {
         voice.onend = finish;
         voice.onerror = () => after(length, finish);
         window.speechSynthesis.speak(voice);
-        after(length * 2 + 3000, finish); // some systems never send "end"
+        after(length * 2 + 3000, finish); // kichu system "end" pathay na
       } else {
-        after(length, finish); // muted: lips still move
+        after(length, finish); // mute thakleo thot nore
       }
     },
     [silence],
   );
 
-  /** Stop talking and go back to the default pose. */
+  /** kotha thamiye default pose */
   const stop = useCallback(() => {
     silence();
     setExpression(DEFAULT_EXPRESSION);
@@ -122,11 +122,11 @@ const useEmotion = () => {
     mutedRef.current = muted;
     setMuted(muted);
     if (audioRef.current) audioRef.current.muted = muted;
-    // the browser voice cannot be muted halfway, so it is cancelled
+    // browser voice majhe mute hoy na, tai bondho
     if (muted) window.speechSynthesis?.cancel();
   }, []);
 
-  /** Read by the avatar on every frame. */
+  /** avatar proti frame e pore */
   const getMouth = useCallback(() => {
     const s = speechRef.current;
     return s ? shapeAt(s.steps, (performance.now() - s.startedAt) * s.speed) : null;

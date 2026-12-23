@@ -1,9 +1,9 @@
 import * as h from "./hands";
 import type { Expression } from "./types";
 
-// Add a new expression here. Its name works right away: express("myName").
+// notun expression ekhane add korun, tarpor express("myName")
 const list = {
-  // Default: folded hands, smiling
+  // haat jor kore hasi
   namaste: { say: "Namastei!", face: { happy: 0.6 }, left: h.namaste, right: h.namaste, head: { pitch: 0.12 }, wind: 0.1 },
 
   smiling: { say: "I am so happy to see you.", face: { happy: 1 }, left: h.down, right: h.down, head: { roll: 0.08 }, motion: "sway" },

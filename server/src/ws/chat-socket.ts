@@ -40,7 +40,8 @@ const EXPRESSIONS = [ // app/src/emotions er nam gulo theke
 const INSTRUCTION = `${SYSTEM_PROMPT}
 # Output format
 - Start every reply with exactly one mood tag in square brackets, chosen from: ${EXPRESSIONS.join(", ")}. Example: [cute] then the reply.
-- When you reply in Bangla or Banglish, write the Bangla words in Bangla script so they are pronounced correctly.`;
+- You only speak English, Bangla and Hindi. Reply in the user's language: Bangla (and Banglish) in Bangla script, Hindi in Devanagari script, otherwise English.
+- English must sound like a native American speaker, Bangla and Hindi like native speakers: natural everyday phrasing.`;
 
 const gemini = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY }); // Gemini client
 
@@ -56,8 +57,19 @@ const validToken = (given: string | null): boolean => {
     return a.length === b.length && timingSafeEqual(a, b); // duita soman hote hobe
 };
 
+// lekha dekhe bhasha ar sei bhashar native voice bachai
+const voiceFor = (text: string) => {
+    if (/\p{Script=Bengali}/u.test(text)) return { language: "bn", id: env.CARTESIA_VOICE_BN || env.CARTESIA_VOICE_ID };
+    if (/(?![\u0964\u0965])\p{Script=Devanagari}/u.test(text)) return { language: "hi", id: env.CARTESIA_VOICE_HI || env.CARTESIA_VOICE_ID };
+    return { language: "en", id: env.CARTESIA_VOICE_EN };
+};
+
+// English, Bangla, Hindi chara onno okkhor ache?
+const OTHER_LANGUAGE = /[^\P{L}\p{Script=Latin}\p{Script=Bengali}\p{Script=Devanagari}]/u;
+
 // lekha -> voice (Cartesia). Audio ashte thakbe, puro tar jonno opekkha na
 const textToSpeech = async (text: string, signal: AbortSignal): Promise<Response> => {
+    const voice = voiceFor(text);
     for (let attempt = 1; ; attempt++) {
         const response = await fetch("https://api.cartesia.ai/tts/bytes", { // Cartesia ke request
             method: "POST",
@@ -69,8 +81,8 @@ const textToSpeech = async (text: string, signal: AbortSignal): Promise<Response
             body: JSON.stringify({
                 model_id: "sonic-3.6", // voice model
                 transcript: text, // ja bolte hobe
-                voice: { id: env.CARTESIA_VOICE_ID }, // kar golay bolbe
-                language: /[\u0980-\u09FF]/.test(text) ? "bn" : "en", // Bangla okkhor thakle Bangla
+                voice: { id: voice.id }, // kar golay bolbe
+                language: voice.language, // kon bhasha
                 output_format: { container: "raw", encoding: "pcm_s16le", sample_rate: 24000 }, // kacha audio
             }),
             signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]), // thamale ba 45s por bondho
@@ -114,7 +126,7 @@ const ask = async (contents: Content[]) => {
     }
 };
 
-const VOICE_RULE = "This is my voice message. Begin with <heard>the exact words I said, in my language</heard>, then your reply. If there is no clear speech, output only <heard></heard>.";
+const VOICE_RULE = "This is my voice message. Begin with <heard>the exact words I said, in my language</heard>, then your reply. Only listen to the closest, loudest speaker and ignore background voices, TV, music and noise. If there is no clear speech, or it is not English, Bangla or Hindi, output only <heard></heard>.";
 
 interface Memory {
     history: Content[]; // ager kothabarta
@@ -133,6 +145,7 @@ const answer = async (ws: WebSocket, memory: Memory, input: string | Part, signa
     let stage: "heard" | "tag" | "text" = isVoice ? "heard" : "tag"; // reply er kon ongsho porchi
     let queue = Promise.resolve(); // voice serial e pathanor line
     let first = true; // prothom line?
+    let started = Date.now(); // reply shuru'r shomoy
 
     const speak = (sentence: string) => {
         const text = sentence.trim(); // age-pichhe faka baad
@@ -143,6 +156,8 @@ const answer = async (ws: WebSocket, memory: Memory, input: string | Part, signa
             const response = await voice;
             if (signal.aborted) return;
             send(ws, { type: "sentence", text }); // age lekha
+            if (started) console.log(`First voice after ${Date.now() - started} ms`); // delay mapa
+            started = 0;
             await forwardAudio(ws, response, signal); // tarpor voice
             send(ws, { type: "sentence_end" });
         });
@@ -174,7 +189,8 @@ const answer = async (ws: WebSocket, memory: Memory, input: string | Part, signa
             if (!match && !missing && !end) return; // aro lekha asuk
             heard = match ? match[1]!.trim() : missing ? "(voice message)" : "";
             buffer = match ? buffer.slice(match.index! + match[0].length) : missing ? buffer : "";
-            if (!heard) { // shudhu noise
+            if (!heard || (isVoice && OTHER_LANGUAGE.test(heard))) { // noise ba onno bhasha
+                heard = "";
                 memory.clips = [];
                 buffer = "";
                 stage = "text";
@@ -250,7 +266,7 @@ const createChatSocket = (server: http.Server) => {
                 if (job.signal.aborted) return; // thamano hole error na
                 job.abort();
                 console.error(error); // terminal e asol karon
-                send(ws, { type: "error", message: "Reply toiri kora gelo na. Server terminal dekhun." });
+                send(ws, { type: "error", message: "Could not create a reply. Check the server terminal." });
             }
         };
 

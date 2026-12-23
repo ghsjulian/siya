@@ -1,11 +1,12 @@
 // Mic shob shomoy shune. Kotha thamlei sei ongsho WAV baniye pathay (Gemini Live er moto).
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const SILENCE_MS = 700; // eto ms chup thakle dhorbo kotha sesh (komale taratari, kintu majhe kete jete pare)
+const SILENCE_MS = 500; // eto ms chup thakle kotha sesh (kotha kete gele barie din)
 const PREROLL_MS = 400; // kotha shurur ager ongsho, jate prothom shobdo na hariye
 const MIN_VOICE_MS = 250; // er cheye choto awaj = noise
 const MAX_MS = 20000; // ekbar e sobcheye lomba kotha
 const RATE = 16000; // server e pathano sample rate
+const MIN_LEVEL = 0.015; // er niche shob noise (mic khub aste hole komiye din)
 
 // audio thread e chole: mic er sample joma kore main thread e pathay
 const WORKLET = `
@@ -91,7 +92,8 @@ const useVoice = (handlers: VoiceHandlers) => {
 
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, // echo ar noise komano
+        // autoGainControl off: na hole browser durer awaj keo jore kore dey
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false },
       });
       if (closed) return stream.getTracks().forEach((t) => t.stop()); // majhe off korle
 
@@ -102,7 +104,10 @@ const useVoice = (handlers: VoiceHandlers) => {
       if (closed || !ctx) return;
 
       const node = new AudioWorkletNode(ctx, "siya-mic");
-      ctx.createMediaStreamSource(stream).connect(node); // mic -> worklet
+      // shudhu manusher golar frequency rakha (fan, gari, hiss baad)
+      const low = new BiquadFilterNode(ctx, { type: "highpass", frequency: 100 });
+      const high = new BiquadFilterNode(ctx, { type: "lowpass", frequency: 4000 });
+      ctx.createMediaStreamSource(stream).connect(low).connect(high).connect(node); // mic -> filter -> worklet
       node.connect(ctx.destination); // worklet chalu rakhte (kono awaj ber hoy na)
       resume();
       window.addEventListener("pointerdown", resume);
@@ -111,6 +116,7 @@ const useVoice = (handlers: VoiceHandlers) => {
       const rate = ctx.sampleRate;
       let frames: Float32Array[] = []; // joma audio
       let noise = 0.005; // ghorer noise er level
+      let myVoice = 0; // apnar golar jor (sobcheye jor awaj)
       let speaking = false; // kotha confirm hoyeche?
       let voiced = 0; // koto ms awaj
       let silent = 0; // koto ms chup
@@ -119,11 +125,14 @@ const useVoice = (handlers: VoiceHandlers) => {
         const ms = (data.length / rate) * 1000; // ei frame koto ms
         const level = Math.sqrt(data.reduce((s, v) => s + v * v, 0) / data.length); // awaj er jor
         const talking = handlersRef.current.isSiyaTalking();
-        const base = Math.min(0.08, Math.max(0.015, noise * 3)); // noise onujayi limit
+        // limit: noise er 4 gun, ar apnar golar 35% er beshi
+        const base = Math.max(MIN_LEVEL, Math.min(0.08, noise * 4), Math.min(0.1, myVoice * 0.35));
         const loud = level > (talking ? Math.max(0.05, base * 2.5) : base); // Siya bolle jore bolte hobe (echo baad)
 
         frames.push(data);
+        myVoice *= 0.999; // dhire dhire bhule jawa
         if (loud) {
+          if (speaking) myVoice = Math.max(myVoice, level * 0.8); // apnar golar jor shikhe neya
           voiced += ms;
           silent = 0;
         } else {
@@ -156,7 +165,7 @@ const useVoice = (handlers: VoiceHandlers) => {
       setOn(true);
     } catch (err) {
       console.error("Mic start failed:", err);
-      setError("Mic chalu kora gelo na. Browser e mic permission din.");
+      setError("Could not start the microphone. Please allow mic permission.");
       session.close();
       if (sessionRef.current === session) sessionRef.current = null;
     }

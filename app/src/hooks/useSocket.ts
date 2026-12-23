@@ -216,7 +216,7 @@ const useSocket = (handlers: SocketHandlers = {}) => {
   // connect thakle pathanor jonno ready kora
   const prepare = () => {
     if (wsRef.current?.readyState !== WebSocket.OPEN) {
-      const message = "Server connect nei. Server cholche kina ar token thik kina dekhun.";
+      const message = "Not connected. Check that the server is running and the token matches.";
       handlersRef.current.onError?.(message);
       addMessage("siya", message);
       return false;

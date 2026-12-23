@@ -16,7 +16,7 @@ export interface AvatarProps {
   enableLipSync?: boolean;
   enableBlinking?: boolean;
   enableEyeGaze?: boolean;
-  /** Mouth shape of the sentence being spoken right now. */
+  /** ekhon je line bola hocche tar thot er shape */
   getMouth?: () => MouthShape | null;
 }
 
@@ -25,7 +25,7 @@ const DEFAULT_VRM_URL = "/models/avatar.vrm";
 const TARGET_FPS = 30;
 const FRAME_INTERVAL = 1000 / TARGET_FPS;
 
-// Every face channel we drive. A model missing one simply ignores it.
+// face er shob channel. model e na thakle kichu hoy na
 const FACE = [
   "happy",
   "sad",
@@ -46,7 +46,7 @@ const GESTURE_SECONDS: Record<Gesture, number> = {
   tilt: 2.4,
 };
 
-// Small passing expressions used while idle, so the face is never frozen.
+// chup thakle choto choto expression, jate mukh jome na thake
 const MICRO_FACES: Face[] = [
   { happy: 0.3 }, // soft smile
   { relaxed: 0.45 }, // calm
@@ -59,7 +59,7 @@ const MICRO_FACES: Face[] = [
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const pick = <T,>(list: readonly T[]) =>
   list[Math.floor(Math.random() * list.length)];
-const damp = THREE.MathUtils.damp; // frame-rate independent smoothing
+const damp = THREE.MathUtils.damp; // frame rate jai hok smooth
 
 const Avatar: React.FC<AvatarProps> = ({
   expression,
@@ -74,7 +74,7 @@ const Avatar: React.FC<AvatarProps> = ({
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
 
-  // Latest props for the animation loop, without reloading the model.
+  // animation loop er jonno notun props, model abar load hoy na
   const current = {
     expression,
     isListening,
@@ -86,7 +86,9 @@ const Avatar: React.FC<AvatarProps> = ({
     onModelStatus,
   };
   const propsRef = useRef(current);
-  propsRef.current = current;
+  useEffect(() => {
+    propsRef.current = current; // render er por update
+  });
 
   useEffect(() => {
     const container = mountRef.current;
@@ -95,11 +97,11 @@ const Avatar: React.FC<AvatarProps> = ({
     let disposed = false;
     let rafId = 0;
     let vrm: VRM | null = null;
-    let flip = 1; // VRM 0.x models have mirrored X/Z bone axes
+    let flip = 1; // VRM 0.x model er bone er dik ulta
     let rig: ReturnType<typeof createRig> | null = null;
     let wind = 0;
 
-    // ---------- Scene and low-power renderer ----------
+    // ---------- scene ar kom power er renderer ----------
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 30);
     camera.position.set(0, 1.4, 1.2);
@@ -131,7 +133,7 @@ const Avatar: React.FC<AvatarProps> = ({
     const bone = (name: VRMHumanBoneName) =>
       vrm?.humanoid?.getNormalizedBoneNode(name);
 
-    // ---------- Load model ----------
+    // ---------- model load ----------
     const loader = new GLTFLoader();
     loader.register((parser) => new VRMLoaderPlugin(parser));
 
@@ -166,7 +168,7 @@ const Avatar: React.FC<AvatarProps> = ({
         const headPos = new THREE.Vector3(0, 1.45, 0);
         bone("head")?.getWorldPosition(headPos);
 
-        // a bit further back, so the hands fit in the picture
+        // ektu pichone, jate haat dekha jay
         camera.position.set(headPos.x, headPos.y - 0.08, headPos.z + 1.95);
         camera.lookAt(headPos.x, headPos.y - 0.16, headPos.z);
         lookTarget.position.copy(camera.position);
@@ -179,37 +181,37 @@ const Avatar: React.FC<AvatarProps> = ({
         propsRef.current.onModelStatus?.("VRM loading failed");
       });
 
-    // ---------- Animation state ----------
-    let lastTick = 0; // for the FPS limit
-    let lastTime = 0; // for delta time
+    // ---------- animation er state ----------
+    let lastTick = 0; // FPS limit er jonno
+    let lastTime = 0; // delta time er jonno
     let time = 0;
 
-    // blinking
+    // chokher polok
     let blinkT = -1; // -1 = not blinking
     let nextBlink = 2;
     let blinkAgain = false;
     let winkT = -1;
 
-    // where she is looking (offset from the camera, in metres)
+    // kon dike takiye ache (camera theke, metre e)
     const gaze = new THREE.Vector2();
     let nextGaze = 2;
     let lookingAway = false;
 
-    // head pose
+    // matha'r obosthan
     let yaw = 0;
     let pitch = 0;
     let roll = 0;
     let poseRoll = 0;
     let nextPose = 3;
 
-    // gestures
+    // matha'r ishara
     let gesture: Gesture | null = null;
     let gestureT = 0;
     let gestureSide = 1;
     let nextGesture = 6;
     let lastMood = "";
 
-    // face
+    // mukh
     let micro: Face = {};
     let nextMicro = 3;
     const faceValues = new Map<string, number>();
@@ -220,13 +222,13 @@ const Avatar: React.FC<AvatarProps> = ({
       gestureSide = Math.random() < 0.5 ? -1 : 1;
     };
 
-    // ---------- Animation loop ----------
+    // ---------- animation loop ----------
     const animate = (now: number) => {
       if (disposed) return;
       rafId = requestAnimationFrame(animate);
       if (document.hidden) return;
 
-      // Even 30 FPS pacing (no uneven skipped frames).
+      // shoman 30 FPS
       const since = now - lastTick;
       if (since < FRAME_INTERVAL - 1) return;
       lastTick = now - (since % FRAME_INTERVAL);
@@ -248,7 +250,7 @@ const Avatar: React.FC<AvatarProps> = ({
       const listening = p.isListening;
       const neutral = mood === "namaste";
 
-      // React with a movement when the emotion changes.
+      // expression bodlale ektu norachora
       if (mood !== lastMood) {
         if (mood === "smiling" || mood === "namaste") startGesture("nod");
         else if (mood === "angry") startGesture("shake");
@@ -257,7 +259,7 @@ const Avatar: React.FC<AvatarProps> = ({
         nextGaze = 0;
       }
 
-      // ----- Eyes: mostly on you, sometimes looking away -----
+      // ----- chokh: beshirbhag apnar dike, majhe majhe onno dike -----
       nextGaze -= dt;
       if (nextGaze <= 0) {
         if (mood === "thinking") {
@@ -269,12 +271,12 @@ const Avatar: React.FC<AvatarProps> = ({
           lookingAway = true;
           nextGaze = rand(2, 4);
         } else if (!listening && !lookingAway && Math.random() < 0.3) {
-          // glance outside, then come back
+          // baire takiye abar fire asha
           gaze.set(rand(0.4, 0.75) * pick([-1, 1]), rand(-0.12, 0.2));
           lookingAway = true;
           nextGaze = rand(1.2, 2.8);
         } else {
-          // tiny eye darts around your face
+          // chokher choto choto nora
           gaze.set(rand(-0.06, 0.06), rand(-0.04, 0.04));
           lookingAway = false;
           nextGaze = rand(0.8, 2.8);
@@ -284,7 +286,7 @@ const Avatar: React.FC<AvatarProps> = ({
       const gx = p.enableEyeGaze ? gaze.x : 0;
       const gy = p.enableEyeGaze ? gaze.y : 0;
 
-      // Eyes move fast, the head follows more slowly.
+      // chokh taratari nore, matha dhire
       lookTarget.position.x = damp(
         lookTarget.position.x,
         camera.position.x + gx,
@@ -299,7 +301,7 @@ const Avatar: React.FC<AvatarProps> = ({
       );
       lookTarget.position.z = camera.position.z;
 
-      // ----- Head pose -----
+      // ----- matha'r obosthan -----
       nextPose -= dt;
       if (nextPose <= 0) {
         poseRoll = rand(-0.07, 0.07);
@@ -323,7 +325,7 @@ const Avatar: React.FC<AvatarProps> = ({
       pitch = damp(pitch, targetPitch, 3.5, dt);
       roll = damp(roll, targetRoll, 2.5, dt);
 
-      // ----- Gestures: nod, shake, tilt -----
+      // ----- ishara: matha jhakano, narano, kat kora -----
       nextGesture -= dt;
       if (nextGesture <= 0 && !gesture) {
         if (listening) startGesture("nod");
@@ -339,7 +341,7 @@ const Avatar: React.FC<AvatarProps> = ({
         if (gestureT >= 1) {
           gesture = null;
         } else {
-          const ease = Math.sin(Math.PI * gestureT); // fades in and out
+          const ease = Math.sin(Math.PI * gestureT); // dhire shuru, dhire sesh
           if (gesture === "nod")
             gPitch = ease * Math.sin(gestureT * Math.PI * 4) * 0.11;
           if (gesture === "shake")
@@ -362,7 +364,7 @@ const Avatar: React.FC<AvatarProps> = ({
         (roll + gRoll) * 0.35 * flip,
       );
 
-      // ----- Breathing, body movement, arms and hair -----
+      // ----- shash, shorir, haat ar chul -----
       const motion = look.motion ?? "none";
       const breath = Math.sin(time * 1.5);
       const sway = Math.sin(time * 0.45);
@@ -387,14 +389,14 @@ const Avatar: React.FC<AvatarProps> = ({
       bone("chest")?.rotation.set(breath * 0.014 * flip, 0, -swing * 0.4 * flip);
 
       rig?.pose(look.left, look.right, time, 1 - Math.exp(-9 * dt));
-      // moving hair needs a little wind even when calm
+      // chul nore rakhte halka batash
       wind = damp(wind, look.wind ?? 0.05, 3, dt);
       rig?.wind(wind, time);
 
-      // ----- Blinking (sometimes a double blink) and winks -----
+      // ----- chokher polok (kokhono duibar) ar wink -----
       let blink = 0;
       if (p.enableBlinking) {
-        // the "blinking" expression blinks again and again
+        // "blinking" expression e bar bar polok
         if (mood === "blinking") nextBlink = Math.min(nextBlink, 0.25);
         nextBlink -= dt;
         if (blinkT < 0 && nextBlink <= 0) blinkT = 0;
@@ -417,7 +419,7 @@ const Avatar: React.FC<AvatarProps> = ({
         else wink = Math.sin(winkT * Math.PI);
       }
 
-      // ----- Idle micro-expressions -----
+      // ----- chup thakle choto expression -----
       nextMicro -= dt;
       if (nextMicro <= 0) {
         const showing = Object.keys(micro).length > 0;
@@ -429,7 +431,7 @@ const Avatar: React.FC<AvatarProps> = ({
         }
       }
 
-      // ----- Face and mouth -----
+      // ----- mukh ar thot -----
       const shape = p.enableLipSync ? (p.getMouth?.() ?? null) : null;
       const strength = p.smileIntensity * 0.4 + 0.6;
       const face: Face = { ...(neutral ? micro : {}), ...look.face };
@@ -452,7 +454,7 @@ const Avatar: React.FC<AvatarProps> = ({
           faceValues.set(name, value);
           manager.setValue(name, value);
         }
-        // Blinks are set directly so they stay crisp.
+        // polok shorasori set, jate porishkar dekhay
         manager.setValue("blink", blink);
         manager.setValue("blinkLeft", blink > 0 ? 0 : wink);
       }

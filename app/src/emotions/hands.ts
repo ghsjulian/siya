@@ -1,6 +1,6 @@
 import type { Hand } from "./types";
 
-// Ready-made hand positions, used by expressions.ts
+// toiri haat er position, expressions.ts use kore
 export const namaste: Hand = { pos: [0.035, -0.34, 0.44], dir: [-0.12, 1, 0.2], palm: [-1, 0, 0], elbow: [1, -0.7, 0], fingers: "open" };
 export const down: Hand = { pos: [0.34, -0.95, 0.04], dir: [0, -1, 0.05], palm: [-1, 0, 0], elbow: [0.4, 0, -1], fingers: "relaxed" };
 export const wave: Hand = { pos: [0.72, 0.12, 0.3], dir: [0.1, 1, 0], palm: [0, 0, 1], elbow: [0.6, -1, 0], fingers: "open", swing: [0.14, 0, 0], speed: 9 };

@@ -8,29 +8,29 @@ export type Vec = [x: number, y: number, z: number];
 export type Fingers = "relaxed" | "open" | "fist" | "peace" | "point" | "thumbsUp";
 
 /**
- * One hand. x = away from the body centre (negative crosses over),
- * y = up from the shoulder, z = forward. 1 = one arm length.
+ * Ekta haat. x = shorir er majh theke baire (negative hole opor pashe),
+ * y = kadh theke upore, z = samne. 1 = puro haat er length.
  */
 export interface Hand {
   pos: Vec;
-  dir: Vec; // where the fingers point
-  palm: Vec; // where the palm faces
-  elbow?: Vec; // which way the elbow sticks out
+  dir: Vec; // angul kon dike
+  palm: Vec; // haat er talu kon dike
+  elbow?: Vec; // konui kon dike
   fingers?: Fingers;
-  swing?: Vec; // back and forth movement (waving, clapping)
-  speed?: number; // swing speed
+  swing?: Vec; // samne-pichhe nora (wave, clap)
+  speed?: number; // norar speed
 }
 
 export type Motion = "none" | "bounce" | "sway" | "dance" | "nod" | "shake" | "shiver";
 
 export interface Expression {
-  say: string; // default sentence, the lips follow it
+  say: string; // default line, thot etar sathe mile
   face: Face;
   left: Hand;
   right: Hand;
   head?: { yaw?: number; pitch?: number; roll?: number };
   motion?: Motion;
-  wind?: number; // 0..1, how much the hair flies
+  wind?: number; // 0..1, chul koto urbe
   eyes?: "closed" | "wink";
-  hold?: number; // seconds to stay after speaking
+  hold?: number; // bolar por koto second thakbe
 }

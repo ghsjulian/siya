@@ -2,12 +2,12 @@ import * as THREE from "three";
 import type { VRM, VRMHumanBoneName } from "@pixiv/three-vrm";
 import type { Fingers, Hand, Vec } from "./types";
 
-// Moves the arms, fingers and hair of the model.
+// model er haat, angul ar chul norano
 const V = THREE.Vector3;
 const Q = THREE.Quaternion;
 const DOWN = new V(0, -1, 0);
 
-/** Rotation that turns the pair (a, b) into the pair (c, d). */
+/** (a, b) dik ke (c, d) dik e ghoranor rotation */
 const turn = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3) => {
   const basis = (x: THREE.Vector3, hint: THREE.Vector3) => {
     const first = x.clone().normalize();
@@ -19,7 +19,7 @@ const turn = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vec
 };
 
 const CURL: Record<Fingers, number[]> = {
-  // thumb, index, middle, ring, little (radians per joint)
+  // buro angul theke choto angul (proti joint e radian)
   relaxed: [0.15, 0.25, 0.3, 0.35, 0.4],
   open: [0, 0, 0, 0, 0],
   fist: [0.6, 1.4, 1.4, 1.4, 1.4],
@@ -73,7 +73,7 @@ export const createRig = (vrm: VRM) => {
       target.addScaledVector(toRig(h.swing), length * Math.sin(time * (h.speed ?? 6)));
     }
 
-    // Two-bone IK: find where the elbow goes
+    // konui kothay boshbe ta ber kora
     const toHand = target.sub(arm.shoulder);
     const reach = THREE.MathUtils.clamp(toHand.length(), Math.abs(arm.a - arm.b) + 0.01, length - 0.001);
     toHand.normalize();
@@ -90,7 +90,7 @@ export const createRig = (vrm: VRM) => {
     const lowerQ = turn(arm.lowerDir, forward, lowerDir, upperDir.clone().negate().add(new V(0, 0.001, 0)));
     const handQ = turn(arm.lowerDir, DOWN, toRig(h.dir), toRig(h.palm));
 
-    // let the forearm share half of the wrist twist
+    // kobji'r mochor er ordhek haat nebe
     const palmNow = DOWN.clone().applyQuaternion(
       new Q().setFromUnitVectors(arm.lowerDir, lowerDir),
     );
@@ -106,7 +106,7 @@ export const createRig = (vrm: VRM) => {
     arm.lower.quaternion.slerp(upperQ.clone().invert().multiply(lowerQ), blend);
     arm.hand.quaternion.slerp(lowerQ.clone().invert().multiply(handQ), blend);
 
-    // fingers
+    // angul
     const axis = new V().crossVectors(arm.lowerDir, DOWN).normalize();
     const curls = CURL[h.fingers ?? "relaxed"];
     FINGERS.forEach((finger, i) => {
@@ -118,7 +118,7 @@ export const createRig = (vrm: VRM) => {
     });
   };
 
-  // Hair: a changing wind added to the spring bone gravity
+  // chul: gravity er sathe bodlate thaka batash
   const all = [...(vrm.springBoneManager?.joints ?? [])];
   const hair = all.filter((j) => /hair/i.test(j.bone.name));
   const strands = (hair.length ? hair : all).map((joint) => ({

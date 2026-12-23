@@ -27,7 +27,7 @@ const ChatRoom: React.FC<Props> = ({ onClose, messages, isThinking, onSend }) =>
 
   return (
     <>
-      <Header title="Chating With Siya" onClose={onClose} />
+      <Header title="Chatting With Siya" onClose={onClose} />
       <div className="chat-room">
         <div className="chat-section">
           {messages.map((m) => (

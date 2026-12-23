@@ -1,6 +1,7 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import Avatar from "./components/Avatar";
 import "./styles/app-ui.css";
+import "./styles/animations.css";
 import useApp from "./hooks/useApp";
 import ChatRoom from "./components/ChatRoom";
 import useVoice from "./hooks/useVoice";
@@ -11,6 +12,20 @@ import useSocket from "./hooks/useSocket";
 const App: React.FC = () => {
   const { isChat, toggleChat, modelStatus, setModelStatus } = useApp(); // chat, model status
   const { expression, express, stop } = useEmotion(); // Siya'r pose ar face
+  const [isClosing, setClosing] = useState(false); // chat bondho howar animation cholche?
+
+  // chat khola ba bondho
+  const handleChat = () => {
+    if (isChat) setClosing(true); // age animation, tarpor bondho
+    else toggleChat();
+  };
+
+  // bondho howar animation sesh hole asholei bondho
+  const handleChatClosed = (e: React.AnimationEvent) => {
+    if (!isClosing || e.target !== e.currentTarget) return; // bubble er animation baad
+    setClosing(false);
+    toggleChat();
+  };
   const socket = useSocket({
     // server je mood pathay sei expression (lekha "" = browser voice bondho)
     onExpression: (name) => express(name, "", { keep: true }),
@@ -47,8 +62,8 @@ const App: React.FC = () => {
   // ready na howa porjonto loading
   const modelReady = modelStatus === "VRM READY";
   const loading = !modelReady
-    ? modelStatus === "LOADING" ? "Siya load hocche..." : modelStatus
-    : !socket.isConnected ? "Server er sathe connect hocche..." : null;
+    ? modelStatus === "LOADING" ? "Loading Siya..." : modelStatus
+    : !socket.isConnected ? "Connecting to server..." : null;
 
   // Speak button: mic on/off
   const toggleMic = () => {
@@ -59,7 +74,7 @@ const App: React.FC = () => {
   };
 
   return (
-    <main className="app">
+    <main className={`app ${loading ? "" : "ready"}`}>
       {loading && <Loader label={loading} />}
       <section className={`avatar-card ${isChat ? "active" : ""}`}>
         <Avatar
@@ -75,7 +90,7 @@ const App: React.FC = () => {
         <div className="controls">
           <button
             onClick={toggleMic}
-            title={voice.error ?? (voice.isOn ? "Mic off korun" : "Mic on korun")}
+            title={voice.error ?? (voice.isOn ? "Turn mic off" : "Turn mic on")}
             aria-pressed={voice.isOn}
             type="button"
             className={`mic-btn ${voice.isOn ? "active" : ""}`}
@@ -133,7 +148,7 @@ const App: React.FC = () => {
           </button>
           <button
             title="Open Chat"
-            onClick={toggleChat}
+            onClick={handleChat}
             type="button"
             className={`mic-btn ${isChat ? "active" : ""}`}
           >
@@ -157,9 +172,12 @@ const App: React.FC = () => {
         </div>
       </section>
       {isChat && (
-        <section className={`right-section ${isChat && "active"}`}>
+        <section
+          className={`right-section active ${isClosing ? "closing" : "opening"}`}
+          onAnimationEnd={handleChatClosed}
+        >
           <ChatRoom
-            onClose={toggleChat}
+            onClose={handleChat}
             messages={socket.messages}
             isThinking={socket.isThinking}
             onSend={socket.sendText}

@@ -30,7 +30,10 @@ const envSchema = z.object({
     MODEL: z.string(),
     ASSISTANT_TOKEN: z.string(),
     CARTESIA_API: z.string(),
-    CARTESIA_VOICE_ID: z.string()
+    CARTESIA_VOICE_ID: z.string(),
+    CARTESIA_VOICE_EN: z.string().default("db6b0ed5-d5d3-463d-ae85-518a07d3c2b4"), // Skylar, American female
+    CARTESIA_VOICE_BN: z.string().optional(), // Bangla voice
+    CARTESIA_VOICE_HI: z.string().optional() // Hindi voice
 });
 
 const _env = envSchema.safeParse(process.env);

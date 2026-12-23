@@ -1,95 +1,74 @@
+// React-er state এবং scroll effect import করি।
 import React, { useEffect, useRef, useState } from "react";
+// Chat header দেখাই।
 import Header from "./Header";
+// Chat panel-er CSS load করি।
 import "../styles/chat-room.css";
-import type { ChatMessage } from "../hooks/useSocket";
 
-interface Props {
-  onClose: () => void; // chat bondho
-  messages: ChatMessage[]; // shob message
-  isThinking: boolean; // Siya vabche
-  onSend: (text: string) => boolean; // message pathano
+// প্রতিটি chat message-er structure।
+export interface ChatMessage {
+  id: number;
+  from: "me" | "siya";
+  text: string;
+  time: string;
 }
 
-const ChatRoom: React.FC<Props> = ({ onClose, messages, isThinking, onSend }) => {
-  const [text, setText] = useState(""); // input e ja lekha
-  const endRef = useRef<HTMLDivElement>(null); // list er shesh
+// ChatRoom component-er props।
+interface Props {
+  onClose: () => void;
+  messages: ChatMessage[];
+  isThinking: boolean;
+  onSend: (text: string) => void;
+}
 
-  // notun message ele niche scroll
+// Chat panel component।
+const ChatRoom: React.FC<Props> = ({ onClose, messages, isThinking, onSend }) => {
+  // Text input-er value রাখি।
+  const [text, setText] = useState("");
+  // Chat-er bottom element reference রাখি।
+  const endRef = useRef<HTMLDivElement>(null);
+
+  // নতুন message এলে নিচে scroll করি।
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "nearest" });
   }, [messages, isThinking]);
 
-  // Enter ba send button
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault(); // page reload bondho
-    if (onSend(text)) setText(""); // pathano gele input khali
+  // Form submit হলে server-e text পাঠাই।
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!text.trim()) return;
+    onSend(text.trim());
+    setText("");
   };
 
+  // Chat UI render করি।
   return (
     <>
       <Header title="Chatting With Siya" onClose={onClose} />
       <div className="chat-room">
         <div className="chat-section">
-          {messages.map((m) => (
-            // nijer message dane, Siya'r message baame
-            <div key={m.id} className={`chat-bubble chat-bubble--${m.from === "me" ? "right" : "left"}`}>
-              <p className="chat-text">{m.text}</p>
-              <span className="chat-time">{m.time}</span>
+          {messages.map((message) => (
+            <div key={message.id} className={`chat-bubble chat-bubble--${message.from === "me" ? "right" : "left"}`}>
+              <p className="chat-text">{message.text}</p>
+              <span className="chat-time">{message.time}</span>
             </div>
           ))}
-          {isThinking && (
-            <div className="chat-bubble chat-bubble--left">
-              <p className="chat-text">...</p>
-            </div>
-          )}
+          {isThinking && <div className="chat-bubble chat-bubble--left"><p className="chat-text">Thinking...</p></div>}
           <div ref={endRef} />
         </div>
         <form className="chat-input" onSubmit={handleSubmit}>
-          <button type="button">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="lucide lucide-circle-plus preview-icon"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <path d="M8 12h8" />
-              <path d="M12 8v8" />
-            </svg>
-          </button>
           <input
             type="text"
-            placeholder="Share your thoughts..."
+            placeholder="Write a message..."
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(event) => setText(event.target.value)}
           />
-          <button type="submit" title="Send">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="lucide lucide-send-horizontal preview-icon"
-            >
-              <path d="M22 12H6" />
-              <path d="M3.1 5.43a1 1 0 0 1 1.28-1.35l17 7a1 1 0 0 1 0 1.84l-17 7a1 1 0 0 1-1.28-1.35l2.5-5.28a3 3 0 0 0 0-2.58z" />
-            </svg>
-          </button>
+          <button type="submit" title="Send">Send</button>
         </form>
       </div>
     </>
   );
 };
 
+// ChatRoom export করি।
 export default ChatRoom;

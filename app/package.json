@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Siya — Personal AI Voice Assistant",
+  "description": "Siya - Personal AI Voice Assistant",
   "homepage": "https://github.com/ghsjulian/siya",
   "author": "GHS Julian",
   "desktopName": "Siya",
@@ -47,37 +47,17 @@
     "appId": "com.ghsjulian.siya",
     "productName": "Siya",
     "artifactName": "${productName}-${version}-${arch}.${ext}",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "dist/**/*",
-      "electron/**/*",
-      "package.json"
-    ],
+    "directories": { "output": "release" },
+    "files": ["dist/**/*", "electron/**/*", "package.json"],
     "asar": true,
     "linux": {
-      "target": [
-        {
-          "target": "deb",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
+      "target": [{ "target": "deb", "arch": ["x64"] }],
       "category": "Utility",
       "syncDesktopName": true,
       "executableName": "siya",
       "synopsis": "Siya personal AI voice assistant",
-      "description": "Siya personal AI voice assistant with desktop actions, voice and chat.",
+      "description": "Simple AI voice and text conversation assistant",
       "maintainer": "GHS Julian"
-    },
-    "deb": {
-      "priority": "optional",
-      "depends": [
-        "ydotool",
-        "xdotool"
-      ]
     }
   }
 }

@@ -10,6 +10,7 @@ import { useEmotion, type ExpressionName } from "./emotions";
 import useSocket from "./hooks/useSocket";
 import { parseDesktopCommand } from "./desktop/command-parser";
 import { parseAutomationCommand } from "./desktop/automation-parser";
+import type { ScreenCapture, VisualPlan } from "./types/desktop";
 
 const App: React.FC = () => {
   const { isChat, toggleChat, modelStatus, setModelStatus } = useApp(); // chat, model status
@@ -21,6 +22,8 @@ const App: React.FC = () => {
 
   const socketStopRef = React.useRef<(() => void) | null>(null);
   const muteRef = React.useRef<((value: boolean) => void) | null>(null);
+  const visualTaskRef = React.useRef<((task: string, capture: ScreenCapture) => boolean) | null>(null);
+  const visualPlanRef = React.useRef<((plan: VisualPlan) => void) | null>(null);
 
   // Voice transcript theke desktop action bujhi.
   const handleDesktopCommand = useCallback((text: string): boolean => {
@@ -49,6 +52,25 @@ const App: React.FC = () => {
     const action = parseAutomationCommand(text);
     const desktopCommand = parseDesktopCommand(text);
     if ((!action && !desktopCommand) || !window.siyaDesktop?.isDesktop) return false;
+
+    // Visual request hole OS picker diye screen capture permission niye Gemini Vision-e pathai.
+    if (action?.type === "visual_task") {
+      setDesktopNotice("Please allow Siya to view the screen in the system sharing dialog...");
+      void (async () => {
+        try {
+          const capture = await window.siyaDesktop!.captureScreen();
+          setDesktopNotice("Screen shared. Asking Siya to inspect the visible interface...");
+          if (!visualTaskRef.current?.(action.task, capture)) {
+            throw new Error("Could not send the screen image to the assistant server.");
+          }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Unknown screen capture error";
+          setDesktopNotice("Visual task failed: " + message);
+          window.setTimeout(() => setDesktopNotice(""), 9000);
+        }
+      })();
+      return true;
+    }
 
     setDesktopNotice("Siya is working...");
     // Execute in background; return immediately so Gemini speech is cancelled before it repeats the command.
@@ -83,6 +105,7 @@ const App: React.FC = () => {
     // server je mood pathay sei expression (lekha "" = browser voice bondho)
     onExpression: (name) => express(name, "", { keep: true }),
     onUser: (text) => handleDesktopCommand(text), // Return true when handled locally.
+    onVisualPlan: (plan) => visualPlanRef.current?.(plan), // Execute Gemini Vision plan locally.
     onIdle: stop, // kotha sesh hole default pose
     onOffline: () => setOfflineRequested(true),
     onError: (message) => {
@@ -97,6 +120,24 @@ const App: React.FC = () => {
     void window.siyaDesktop?.stopAutomation(); // Stop active mouse/keyboard task.
   };
   muteRef.current = socket.setMuted; // Mic remains active while speaker is muted.
+  visualTaskRef.current = socket.sendVisualTask; // Send screenshots to remote vision model.
+
+  // Vision plan-er prottekta action validate kore Electron engine-e sequentially chalai.
+  visualPlanRef.current = (plan) => {
+    void (async () => {
+      try {
+        setDesktopNotice(plan.explanation || "I found the requested control. Working...");
+        for (const action of plan.actions) {
+          await window.siyaDesktop!.automate(action);
+        }
+        setDesktopNotice("Visual task completed. " + (plan.explanation || ""));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unknown automation error";
+        setDesktopNotice("Visual automation stopped: " + message);
+      }
+      window.setTimeout(() => setDesktopNotice(""), 9000);
+    })();
+  };
 
   // mic: button click korle shuru hoy; turn-er majhe listening chalu thake
   const voice = useVoice({

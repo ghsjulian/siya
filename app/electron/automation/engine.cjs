@@ -101,6 +101,16 @@ async function execute(action, mainWindow) {
       await run('xdotool', ['mousemove', String(x), String(y)]);
       return 'Moved the mouse pointer.';
     }
+    case 'drag_mouse': {
+      await requireXdotool();
+      const points = [action.fromX, action.fromY, action.toX, action.toY].map(Number);
+      if (points.some((point) => !Number.isInteger(point) || point < 0 || point > 20000)) {
+        throw new Error('Drag coordinates must be whole numbers between 0 and 20000.');
+      }
+      const [fromX, fromY, toX, toY] = points;
+      await run('xdotool', ['mousemove', String(fromX), String(fromY), 'mousedown', '1', 'sleep', '0.2', 'mousemove', '--sync', String(toX), String(toY), 'sleep', '0.2', 'mouseup', '1']);
+      return 'Dragged the mouse pointer and selected the requested area.';
+    }
     case 'click': {
       await requireXdotool();
       const button = action.button === 'right' ? '3' : action.button === 'middle' ? '2' : '1';

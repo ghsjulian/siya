@@ -130,6 +130,7 @@ const App: React.FC = () => {
   socketStopRef.current = () => {
     visualRequestIdRef.current += 1;
     visualCancelledRef.current = true;
+    visualTaskStateRef.current = null;
     socket.bargeIn(); // Stop Siya's current speech and Gemini generation.
     void window.siyaDesktop?.stopAutomation(); // Stop active mouse/keyboard task.
   };

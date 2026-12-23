@@ -28,6 +28,7 @@ const App: React.FC = () => {
 
     // "Stop" = current voice and automation immediately stop; mic stays on.
     if (/^(stop|cancel|থামো|বন্ধ করো|theme jao|bondho koro)[.!]?$/i.test(lower)) {
+      muteRef.current?.(true); // Stop means silence the speaker, not the microphone.
       socketStopRef.current?.();
       return true;
     }
@@ -40,7 +41,7 @@ const App: React.FC = () => {
     }
 
     // Wake Siya's voice again.
-    if (/^(siya kotha bolo|talk siya|speak siya|unmute siya|সিয়া কথা বলো)[.!]?$/i.test(lower)) {
+    if (/^(haa ekhon kotha bolo|ha ekhon kotha bolo|হ্যাঁ এখন কথা বলো|এখন কথা বলো|siya kotha bolo|talk siya|speak siya|unmute siya|সিয়া কথা বলো)[.!]?$/i.test(lower)) {
       muteRef.current?.(false);
       return true;
     }
@@ -110,7 +111,6 @@ const App: React.FC = () => {
       if (!socket.sendVoice(wav)) stop(); // server na thakle default pose
     },
     onNoise: stop,
-    onSilence: socket.sendIdleNudge, // after 10 seconds, Siya checks in without stopping the mic
   });
 
   // test: browser console e likhun  express("dance")
